@@ -1,8 +1,3 @@
-// Package rmscene decodes reMarkable .rm v6 (CRDT scene graph) and legacy v5
-// binary files, extracts typed text and highlights, and renders strokes to SVG.
-//
-// Attributed Go port of Rick Lupton's rmscene (https://github.com/ricklupton/rmscene),
-// licensed under the MIT License.
 package rmscene
 
 import (

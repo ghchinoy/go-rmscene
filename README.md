@@ -1,5 +1,6 @@
 # go-rmscene
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/ghchinoy/go-rmscene.svg)](https://pkg.go.dev/github.com/ghchinoy/go-rmscene)
 [![Go Version](https://img.shields.io/badge/go-1.27.4+-00ADD8?logo=go)](https://go.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -7,7 +8,13 @@ Pure-Go, zero-dependency library and CLI for reading and writing reMarkable `.rm
 
 ## Installation
 
-Install the `rmscene` CLI (requires Go 1.27.4+):
+Install the `rmscene` CLI with Homebrew (macOS / Linux):
+
+```bash
+brew install ghchinoy/tap/rmscene
+```
+
+Or install via `go install` (requires Go 1.27.4+):
 
 ```bash
 go install github.com/ghchinoy/go-rmscene/cmd/rmscene@latest
