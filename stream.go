@@ -228,8 +228,9 @@ func (d *DataStream) ReadTag(expectedIndex uint64, expectedType TagType) error {
 
 // TaggedBlockReader reads structured v6 blocks, subblocks, and tagged values.
 type TaggedBlockReader struct {
-	Data         *DataStream
-	CurrentBlock *MainBlockInfo
+	Data          *DataStream
+	CurrentBlock  *MainBlockInfo
+	subblockStack []*SubBlockInfo
 }
 
 // NewTaggedBlockReader wraps an io.ReadSeeker.
@@ -274,9 +275,33 @@ func (t *TaggedBlockReader) ReadInt(index uint64) (uint32, error) {
 	return t.Data.ReadUint32()
 }
 
-// ReadIntOptional reads a tagged uint32 if present at index.
+// ReadIDOptional reads a tagged CrdtID if present at index within the current region.
+func (t *TaggedBlockReader) ReadIDOptional(index uint64) (*CrdtID, error) {
+	if t.BytesRemainingInCurrentRegion() <= 0 || !t.Data.CheckTag(index, TagID) {
+		return nil, nil
+	}
+	v, err := t.ReadID(index)
+	if err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
+// ReadByteOptional reads a tagged uint8 if present at index within the current region.
+func (t *TaggedBlockReader) ReadByteOptional(index uint64) (*uint8, error) {
+	if t.BytesRemainingInCurrentRegion() <= 0 || !t.Data.CheckTag(index, TagByte1) {
+		return nil, nil
+	}
+	v, err := t.ReadTaggedByte(index)
+	if err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
+// ReadIntOptional reads a tagged uint32 if present at index within the current region.
 func (t *TaggedBlockReader) ReadIntOptional(index uint64) (*uint32, error) {
-	if t.BytesRemainingInBlock() <= 0 || !t.Data.CheckTag(index, TagByte4) {
+	if t.BytesRemainingInCurrentRegion() <= 0 || !t.Data.CheckTag(index, TagByte4) {
 		return nil, nil
 	}
 	v, err := t.ReadInt(index)
@@ -302,9 +327,9 @@ func (t *TaggedBlockReader) ReadDouble(index uint64) (float64, error) {
 	return t.Data.ReadFloat64()
 }
 
-// ReadColorOptional reads a packed BGRA uint32 into an RGBA value if present.
+// ReadColorOptional reads a packed BGRA uint32 into an RGBA value if present within the current region.
 func (t *TaggedBlockReader) ReadColorOptional(index uint64) (*RGBA, error) {
-	if t.BytesRemainingInBlock() <= 0 || !t.Data.CheckTag(index, TagByte4) {
+	if t.BytesRemainingInCurrentRegion() <= 0 || !t.Data.CheckTag(index, TagByte4) {
 		return nil, nil
 	}
 	packed, err := t.ReadInt(index)
@@ -381,7 +406,7 @@ func (t *TaggedBlockReader) EndBlock() error {
 	return nil
 }
 
-// BytesRemainingInBlock returns the number of unread bytes in the active block.
+// BytesRemainingInBlock returns the number of unread bytes in the active top-level block.
 func (t *TaggedBlockReader) BytesRemainingInBlock() int64 {
 	if t.CurrentBlock == nil {
 		return 0
@@ -393,9 +418,24 @@ func (t *TaggedBlockReader) BytesRemainingInBlock() int64 {
 	return t.CurrentBlock.Offset + t.CurrentBlock.Size - pos
 }
 
-// HasSubblock checks whether a length-prefixed subblock with index is next.
+// BytesRemainingInCurrentRegion returns the number of unread bytes in the
+// innermost active subblock, or in the active top-level block if no subblock is open.
+func (t *TaggedBlockReader) BytesRemainingInCurrentRegion() int64 {
+	if n := len(t.subblockStack); n > 0 {
+		sb := t.subblockStack[n-1]
+		pos, err := t.Data.Tell()
+		if err != nil {
+			return 0
+		}
+		return sb.Offset + sb.Size - pos
+	}
+	return t.BytesRemainingInBlock()
+}
+
+// HasSubblock checks whether a length-prefixed subblock with index is next
+// within the current block or subblock boundary.
 func (t *TaggedBlockReader) HasSubblock(index uint64) bool {
-	if t.CurrentBlock != nil && t.BytesRemainingInBlock() <= 0 {
+	if (t.CurrentBlock != nil || len(t.subblockStack) > 0) && t.BytesRemainingInCurrentRegion() <= 0 {
 		return false
 	}
 	return t.Data.CheckTag(index, TagLength4)
@@ -415,6 +455,10 @@ func (t *TaggedBlockReader) ReadSubblock(index uint64, fn func(*SubBlockInfo) er
 		return nil, err
 	}
 	sb := &SubBlockInfo{Offset: off, Size: int64(length)}
+	t.subblockStack = append(t.subblockStack, sb)
+	defer func() {
+		t.subblockStack = t.subblockStack[:len(t.subblockStack)-1]
+	}()
 	if err := fn(sb); err != nil {
 		return sb, err
 	}
@@ -616,4 +660,127 @@ func (t *TaggedBlockReader) ReadIntPair(index uint64) ([2]uint32, error) {
 		return nil
 	})
 	return pair, err
+}
+
+// ReadDoublePair reads a subblock containing two little-endian float64 values.
+func (t *TaggedBlockReader) ReadDoublePair(index uint64) ([2]float64, error) {
+	var pair [2]float64
+	_, err := t.ReadSubblock(index, func(*SubBlockInfo) error {
+		a, err := t.Data.ReadFloat64()
+		if err != nil {
+			return err
+		}
+		b, err := t.Data.ReadFloat64()
+		if err != nil {
+			return err
+		}
+		pair = [2]float64{a, b}
+		return nil
+	})
+	return pair, err
+}
+
+// ReadLwwDoublePair reads a Last-Write-Wins subblock containing a pair of float64 values.
+func (t *TaggedBlockReader) ReadLwwDoublePair(index uint64) (LwwValue[[2]float64], error) {
+	var out LwwValue[[2]float64]
+	_, err := t.ReadSubblock(index, func(*SubBlockInfo) error {
+		ts, err := t.ReadID(1)
+		if err != nil {
+			return err
+		}
+		pair, err := t.ReadDoublePair(2)
+		if err != nil {
+			return err
+		}
+		out = LwwValue[[2]float64]{Timestamp: ts, Value: pair}
+		return nil
+	})
+	return out, err
+}
+
+// ReadLwwDoubleRect reads a Last-Write-Wins subblock containing four float64 values (x, y, w, h).
+func (t *TaggedBlockReader) ReadLwwDoubleRect(index uint64) (LwwValue[Rectangle], error) {
+	var out LwwValue[Rectangle]
+	_, err := t.ReadSubblock(index, func(*SubBlockInfo) error {
+		ts, err := t.ReadID(1)
+		if err != nil {
+			return err
+		}
+		var rect Rectangle
+		_, err = t.ReadSubblock(2, func(*SubBlockInfo) error {
+			var err error
+			if rect.X, err = t.Data.ReadFloat64(); err != nil {
+				return err
+			}
+			if rect.Y, err = t.Data.ReadFloat64(); err != nil {
+				return err
+			}
+			if rect.W, err = t.Data.ReadFloat64(); err != nil {
+				return err
+			}
+			rect.H, err = t.Data.ReadFloat64()
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		out = LwwValue[Rectangle]{Timestamp: ts, Value: rect}
+		return nil
+	})
+	return out, err
+}
+
+// ReadLwwSubblockByte reads a Last-Write-Wins uint8 where the value is wrapped in subblock 2.
+func (t *TaggedBlockReader) ReadLwwSubblockByte(index uint64) (LwwValue[uint8], error) {
+	var out LwwValue[uint8]
+	_, err := t.ReadSubblock(index, func(*SubBlockInfo) error {
+		ts, err := t.ReadID(1)
+		if err != nil {
+			return err
+		}
+		var v uint8
+		_, err = t.ReadSubblock(2, func(*SubBlockInfo) error {
+			var err error
+			v, err = t.Data.ReadUint8()
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		out = LwwValue[uint8]{Timestamp: ts, Value: v}
+		return nil
+	})
+	return out, err
+}
+
+// ReadBytes reads an opaque length-prefixed subblock as raw bytes.
+func (t *TaggedBlockReader) ReadBytes(index uint64) ([]byte, error) {
+	var out []byte
+	_, err := t.ReadSubblock(index, func(sb *SubBlockInfo) error {
+		b, err := t.Data.ReadBytes(int(sb.Size))
+		if err != nil {
+			return err
+		}
+		out = b
+		return nil
+	})
+	return out, err
+}
+
+// ReadLwwBytes reads a Last-Write-Wins opaque bytes subblock.
+func (t *TaggedBlockReader) ReadLwwBytes(index uint64) (LwwValue[[]byte], error) {
+	var out LwwValue[[]byte]
+	_, err := t.ReadSubblock(index, func(*SubBlockInfo) error {
+		ts, err := t.ReadID(1)
+		if err != nil {
+			return err
+		}
+		v, err := t.ReadBytes(2)
+		if err != nil {
+			return err
+		}
+		out = LwwValue[[]byte]{Timestamp: ts, Value: v}
+		return nil
+	})
+	return out, err
 }

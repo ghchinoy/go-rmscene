@@ -8,10 +8,12 @@ rmscene <command> [flags] <file.rm>
 
 | Command | Flags | Output |
 | :--- | :--- | :--- |
-| `info` | *(none)* | Human-readable summary (format version, layers, strokes, points, highlights, typed text, unreadable block count) |
+| `info` | *(none)* | Human-readable summary (format version, layers, strokes, points, highlights, images, typed text, unreadable block count) |
 | `text` | *(none)* | Plain typed text from `RootTextBlock` followed by `[highlight] ...` lines for each `GlyphRange` |
-| `svg` | `--bg` (default `#ffffff`), `--out` (default stdout) | Standalone SVG document |
+| `markdown` (`md`) | *(none)* | Structured Markdown with headings, inline bold/italic, bullets, nested numbered lists, checkboxes, and `## Highlights` |
+| `svg` | `--bg` (default `#ffffff`), `--out` (default stdout), `--images-dir`, `--embed-images` | Standalone SVG document (strokes, highlights, and `<image>` placements) |
 | `json` | *(none)* | Indented JSON serialization of `rmscene.Summary` |
+| `blocks` | `--data` | Lists raw `.rm` v6 top-level block types (and decoded fields with `--data`) |
 | `version` | *(or `--version`)* | Build version, commit SHA, build date, and `GOOS/GOARCH` |
 
 ## Go Package Reference (`github.com/ghchinoy/go-rmscene`)
@@ -26,6 +28,7 @@ rmscene <command> [flags] <file.rm>
 - `ParseTextDocument(text *Text) (*TextDocument, error)` — Expands CRDT text spans into styled `Paragraph`s.
 - `ExtractText(text *Text) (string, error)` — Returns plain text joined by newlines.
 - `ExtractHighlights(tree *SceneTree) ([]*GlyphRange, error)` — Returns all `GlyphRange` items in topological order.
+- `FormatMarkdown(doc *TextDocument, highlights []*GlyphRange) string` — Formats typed paragraphs (headings, nested lists, checkboxes, inline bold/italic) and highlights as Markdown.
 
 ### Supported `.rm` v6 Block Types
 
@@ -38,9 +41,11 @@ rmscene <command> [flags] <file.rm>
 | `0x04` | `*SceneGroupItemBlock` | Places a child `Group` inside a parent `Group`'s CRDT sequence |
 | `0x05` | `*SceneLineItemBlock` | Handwritten stroke (`*Line`, point v1 and v2) |
 | `0x06` | `*SceneTextItemBlock` | Text item placeholder |
-| `0x07` | `*RootTextBlock` | Typed text CRDT sequence, paragraph styles, and bounding box |
+| `0x07` | `*RootTextBlock` | Typed text CRDT sequence, paragraph styles/fields, and bounding box |
 | `0x08` | `*SceneTombstoneItemBlock` | Deleted sequence item tombstone |
 | `0x09` | `*AuthorIDsBlock` | Maps uint16 author IDs to little-endian UUIDs |
 | `0x0A` | `*PageInfoBlock` | Page load/merge/text counters |
-| `0x0D` | `*SceneInfoBlock` | Active layer, visibility flags, and optional `PaperSize` |
+| `0x0D` | `*SceneInfoBlock` | Active layer, visibility flags, `PaperSize`, and firmware 3.27+ `Viewport`/`PaperSizeRaw`/`PaperSizeLWW`/`UnknownByte9` |
+| `0x0E` | `*SceneImageInfoBlock` | Declares native image assets (UUID → PNG filename & flags) |
+| `0x0F` | `*SceneImageItemBlock` | Places an image asset quad (`*Image`, item type `0x07`) with optional `MoveID` |
 | *(other)* | `*UnreadableBlock` | Captures unknown/future blocks safely without aborting the stream |

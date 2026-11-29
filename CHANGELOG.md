@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
+### Added
+
+- Firmware 3.27+ `SceneInfoBlock` (`0x0D`) decoding for optional tags 6–9 (`Viewport`, `PaperSizeRaw`, `PaperSizeLWW`, `UnknownByte9`) and `ExtraData` propagation on decoded blocks.
+- Native image block decoding for `SceneImageInfoBlock` (`0x0E`) and `SceneImageItemBlock` (`0x0F`, item type `0x07`), including `Image`/`ImageInfo` types, `BoundingRect()`, tombstone preservation, and second-pass `SceneTree.ImageFilename` lookup.
+- Numbered and nested paragraph styles (`ParagraphStyleNumbered`, `ParagraphStyleNumberedNested`), `ParagraphStyleFields` (`Field2`, `Field3`, `ListLevel()`), unknown style preservation, `StyleExtraData`, and `FormatMarkdown`.
+- SVG `<image>` rendering (`SVGOptions.ImagesDir`, `SVGOptions.EmbedImages`) and shader opacity handling.
+- `rmscene markdown` and `rmscene blocks [--data]` CLI subcommands, plus `--images-dir` / `--embed-images` flags on `rmscene svg`.
+- Opt-in real-world corpus test harness (`corpus_test.go`, gated by `RMS_CORPUS_DIR`) and Diataxis explanation guide [`docs/explanation/rmscene-vs-rmtool.md`](docs/explanation/rmscene-vs-rmtool.md).
+
+### Fixed
+
+- Subblock-aware boundary tracking (`subblockStack` / `BytesRemainingInCurrentRegion`) in `TaggedBlockReader` so optional fields inside subblocks cannot read past their subblock or block end into adjacent block headers.
+
 ## [0.1.0] - 2026-11-29
 
 _Initial release._
@@ -20,5 +35,6 @@ _Initial release._
 - Build-time version/commit/date stamping (`internal/version`, `Makefile`), GitHub Actions CI (`.github/workflows/ci.yml`), and tag-triggered multi-platform release workflow (`.github/workflows/release.yml` for `darwin`/`linux` `arm64`/`amd64` + `linux/armv7` + `checksums.txt`).
 - Diataxis documentation under `docs/` (`tutorials/`, `how-to/`, `reference/`, `explanation/`) and `NOTICE` / MIT `LICENSE` attribution.
 
-[Unreleased]: https://github.com/ghchinoy/go-rmscene/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/ghchinoy/go-rmscene/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ghchinoy/go-rmscene/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ghchinoy/go-rmscene/releases/tag/v0.1.0

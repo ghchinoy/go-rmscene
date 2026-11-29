@@ -30,11 +30,15 @@ rmscene info page.rm
 # Extract typed text and PDF highlights
 rmscene text page.rm
 
-# Render strokes and highlights to standalone SVG
-rmscene svg --bg "#ffffff" --out page.svg page.rm
+# Export typed text and highlights as Markdown
+rmscene markdown page.rm
 
-# Emit a structured JSON summary
+# Render strokes, highlights, and embedded images to standalone SVG
+rmscene svg --bg "#ffffff" --embed-images --out page.svg page.rm
+
+# Emit a structured JSON summary or dump raw v6 blocks
 rmscene json page.rm
+rmscene blocks --data page.rm
 ```
 
 Example `rmscene info` output:
@@ -88,7 +92,7 @@ Documentation in [`docs/`](docs/README.md) follows the [Diataxis](https://diatax
 - **Tutorial:** [Getting Started with `go-rmscene`](docs/tutorials/getting-started.md) — install, inspect a page, and render your first SVG.
 - **How-To Guides:** [Rendering SVGs & Extracting Text/Highlights](docs/how-to/render-and-extract.md) — batch workflows and library recipes.
 - **Reference:** [CLI & Go API Reference](docs/reference/api-and-cli.md) — subcommands, flags, exported types, and `.rm` v6 block IDs.
-- **Explanation:** [Understanding `.rm` v6 CRDT Scene Architecture](docs/explanation/rm-v6-architecture.md) — tagged blocks, Kahn toposort, and v5 vs. v6 coordinates.
+- **Explanation:** [Understanding `.rm` v6 CRDT Scene Architecture](docs/explanation/rm-v6-architecture.md) and [Choosing Between `go-rmscene` (`rmscene`) and `rmtool`](docs/explanation/rmscene-vs-rmtool.md).
 
 ## Local Development Setup
 

@@ -1,8 +1,12 @@
 package rmscene
 
 import (
+	"encoding/base64"
 	"fmt"
+	"html"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -20,6 +24,10 @@ type SVGOptions struct {
 	// Width and Height override the default 1404x1872 canvas dimensions when > 0.
 	Width  float64
 	Height float64
+	// ImagesDir is the directory containing PNG assets referenced by 0x0E/0x0F image blocks.
+	ImagesDir string
+	// EmbedImages base64-encodes referenced PNGs as data URIs when ImagesDir contains them.
+	EmbedImages bool
 }
 
 // RenderSVG writes a standalone SVG representation of tree's visible strokes and highlights.
@@ -49,14 +57,19 @@ func RenderSVG(tree *SceneTree, w io.Writer, opts SVGOptions) error {
 		xOffset = width / 2.0
 	}
 
-	// Expand viewBox height if infinite-scroll strokes extend past default height.
+	// Expand viewBox height if infinite-scroll strokes or images extend past default height.
 	maxY := height
 	_ = tree.Walk(func(item SceneItem) error {
-		if line, ok := item.(*Line); ok {
-			for _, pt := range line.Points {
+		switch v := item.(type) {
+		case *Line:
+			for _, pt := range v.Points {
 				if float64(pt.Y)+20 > maxY {
 					maxY = float64(pt.Y) + 20
 				}
+			}
+		case *Image:
+			if rect, ok := v.BoundingRect(); ok && rect.Y+rect.H+20 > maxY {
+				maxY = rect.Y + rect.H + 20
 			}
 		}
 		return nil
@@ -76,7 +89,7 @@ func RenderSVG(tree *SceneTree, w io.Writer, opts SVGOptions) error {
 		}
 	}
 
-	if err := renderGroupSVG(tree.Root, w, xOffset); err != nil {
+	if err := renderGroupSVG(tree.Root, w, xOffset, opts); err != nil {
 		return err
 	}
 
@@ -84,7 +97,7 @@ func RenderSVG(tree *SceneTree, w io.Writer, opts SVGOptions) error {
 	return err
 }
 
-func renderGroupSVG(g *Group, w io.Writer, xOffset float64) error {
+func renderGroupSVG(g *Group, w io.Writer, xOffset float64, opts SVGOptions) error {
 	if !g.Visible.Value {
 		return nil
 	}
@@ -95,11 +108,15 @@ func renderGroupSVG(g *Group, w io.Writer, xOffset float64) error {
 	for _, child := range vals {
 		switch v := child.(type) {
 		case *Group:
-			if err := renderGroupSVG(v, w, xOffset); err != nil {
+			if err := renderGroupSVG(v, w, xOffset, opts); err != nil {
 				return err
 			}
 		case *GlyphRange:
 			if err := renderGlyphSVG(v, w, xOffset); err != nil {
+				return err
+			}
+		case *Image:
+			if err := renderImageSVG(v, w, xOffset, opts); err != nil {
 				return err
 			}
 		case *Line:
@@ -109,6 +126,34 @@ func renderGroupSVG(g *Group, w io.Writer, xOffset float64) error {
 		}
 	}
 	return nil
+}
+
+func renderImageSVG(img *Image, w io.Writer, xOffset float64, opts SVGOptions) error {
+	rect, ok := img.BoundingRect()
+	if !ok {
+		return nil
+	}
+	href := img.Filename
+	if href == "" {
+		return nil
+	}
+	if opts.ImagesDir != "" {
+		fullPath := filepath.Join(opts.ImagesDir, img.Filename)
+		if opts.EmbedImages {
+			if data, err := os.ReadFile(fullPath); err == nil {
+				href = "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
+			} else {
+				href = fullPath
+			}
+		} else {
+			href = fullPath
+		}
+	}
+	_, err := fmt.Fprintf(w,
+		`  <image x="%.2f" y="%.2f" width="%.2f" height="%.2f" href="%s"/>`+"\n",
+		rect.X+xOffset, rect.Y, rect.W, rect.H, html.EscapeString(href),
+	)
+	return err
 }
 
 func renderGlyphSVG(gr *GlyphRange, w io.Writer, xOffset float64) error {
@@ -130,6 +175,11 @@ func renderLineSVG(line *Line, w io.Writer, xOffset float64) error {
 	}
 
 	strokeColor, opacity := colorToSVG(line.Color, line.ColorRGBA, line.Tool.IsHighlighter())
+	// For legacy shader strokes without explicit ColorRGBA, apply a subtle translucent fade.
+	// When ColorRGBA is present (v6), its alpha channel already encodes shader opacity.
+	if line.Tool == PenShader && line.ColorRGBA == nil {
+		opacity = 0.30
+	}
 	strokeWidth := estimateStrokeWidth(line)
 
 	var d strings.Builder

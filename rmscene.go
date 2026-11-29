@@ -12,12 +12,13 @@ import (
 	"os"
 )
 
-// SceneTree holds the assembled hierarchy of layers, strokes, highlights, and typed text.
+// SceneTree holds the assembled hierarchy of layers, strokes, highlights, images, and typed text.
 type SceneTree struct {
 	Version    int
 	Root       *Group
 	nodes      map[CrdtID]*Group
 	SceneInfo  *SceneInfoBlock
+	ImageInfo  *SceneImageInfoBlock
 	RootText   *Text
 	Unreadable []*UnreadableBlock
 }
@@ -83,6 +84,19 @@ func walkGroup(g *Group, fn func(SceneItem) error) error {
 	return nil
 }
 
+// ImageFilename resolves the PNG filename for an Image placement against the
+// scene's SceneImageInfoBlock, returning ("", false) if undeclared.
+func (t *SceneTree) ImageFilename(img *Image) (string, bool) {
+	if t.ImageInfo == nil || img == nil {
+		return "", false
+	}
+	info, ok := t.ImageInfo.Images[img.AssetID()]
+	if !ok || info == nil {
+		return "", false
+	}
+	return info.Filename.Value, true
+}
+
 // Summary captures high-level metrics for a parsed .rm page.
 type Summary struct {
 	Version         int          `json:"version"`
@@ -90,6 +104,7 @@ type Summary struct {
 	Lines           int          `json:"lines"`
 	Points          int          `json:"points"`
 	Highlights      int          `json:"highlights"`
+	Images          int          `json:"images"`
 	HasTypedText    bool         `json:"has_typed_text"`
 	TypedTextChars  int          `json:"typed_text_chars"`
 	UnreadableCount int          `json:"unreadable_blocks"`
@@ -122,6 +137,8 @@ func (t *SceneTree) Summarize() (Summary, error) {
 		case *GlyphRange:
 			s.Highlights++
 			s.GlyphHighlights = append(s.GlyphHighlights, *v)
+		case *Image:
+			s.Images++
 		}
 		return nil
 	}); err != nil {
@@ -218,13 +235,43 @@ func BuildTree(tree *SceneTree, blocks []Block) error {
 			if err := tree.AddItem(item, blk.ParentID); err != nil {
 				return err
 			}
+		case *SceneImageItemBlock:
+			var val SceneItem
+			if blk.Item.HasValue {
+				val = blk.Item.Value
+			}
+			item := CrdtSequenceItem[SceneItem]{
+				ItemID:        blk.Item.ItemID,
+				LeftID:        blk.Item.LeftID,
+				RightID:       blk.Item.RightID,
+				DeletedLength: blk.Item.DeletedLength,
+				Value:         val,
+				HasValue:      blk.Item.HasValue,
+			}
+			if err := tree.AddItem(item, blk.ParentID); err != nil {
+				return err
+			}
 		case *SceneInfoBlock:
 			tree.SceneInfo = blk
+		case *SceneImageInfoBlock:
+			tree.ImageInfo = blk
 		case *RootTextBlock:
 			tree.RootText = blk.Value
 		case *UnreadableBlock:
 			tree.Unreadable = append(tree.Unreadable, blk)
 		}
+	}
+
+	// Second pass: resolve image filenames even when 0x0E appears after 0x0F.
+	if tree.ImageInfo != nil {
+		_ = tree.Walk(func(item SceneItem) error {
+			if img, ok := item.(*Image); ok {
+				if name, found := tree.ImageFilename(img); found {
+					img.Filename = name
+				}
+			}
+			return nil
+		})
 	}
 	return nil
 }

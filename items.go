@@ -151,7 +151,24 @@ const (
 	ParagraphStyleBullet2         ParagraphStyle = 5
 	ParagraphStyleCheckbox        ParagraphStyle = 6
 	ParagraphStyleCheckboxChecked ParagraphStyle = 7
+	ParagraphStyleNumbered        ParagraphStyle = 10
+	ParagraphStyleNumberedNested  ParagraphStyle = 11
 )
+
+// ParagraphStyleFields holds optional trailing fields written by firmware 3.2x
+// after a paragraph style byte (nested list levels and second-level headings).
+type ParagraphStyleFields struct {
+	Field2 *uint8  `json:"field_2,omitempty"`
+	Field3 *uint32 `json:"field_3,omitempty"`
+}
+
+// ListLevel returns the 0-based nesting level of a list item if known.
+func (f *ParagraphStyleFields) ListLevel() (int, bool) {
+	if f == nil || f.Field2 == nil || *f.Field2 != 3 || f.Field3 == nil {
+		return 0, false
+	}
+	return int(*f.Field3 &^ 0x20), true
+}
 
 // TextItemValue holds either a string span or an inline formatting code.
 type TextItemValue struct {
@@ -161,14 +178,82 @@ type TextItemValue struct {
 
 // Text represents a typed text block (RootTextBlock).
 type Text struct {
-	Items  *CrdtSequence[TextItemValue]        `json:"-"`
-	Styles map[CrdtID]LwwValue[ParagraphStyle] `json:"-"`
-	PosX   float64                             `json:"pos_x"`
-	PosY   float64                             `json:"pos_y"`
-	Width  float32                             `json:"width"`
+	Items          *CrdtSequence[TextItemValue]        `json:"-"`
+	Styles         map[CrdtID]LwwValue[ParagraphStyle] `json:"-"`
+	StyleFields    map[CrdtID]ParagraphStyleFields     `json:"-"`
+	StyleExtraData map[CrdtID][]byte                   `json:"-"`
+	PosX           float64                             `json:"pos_x"`
+	PosY           float64                             `json:"pos_y"`
+	Width          float32                             `json:"width"`
 }
 
 func (*Text) sceneItem() {}
+
+// AssetIDBytes is the raw byte length of an image asset UUID (mixed-endian LE).
+const AssetIDBytes = 16
+
+// ImageInfo declares an image asset in a SceneImageInfoBlock (0x0E).
+type ImageInfo struct {
+	Filename LwwValue[string] `json:"filename"`
+	Flags    LwwValue[[]byte] `json:"flags"`
+}
+
+// ImageVertex represents one corner of an image placement quad.
+type ImageVertex struct {
+	X float32 `json:"x"`
+	Y float32 `json:"y"`
+	U float32 `json:"u"`
+	V float32 `json:"v"`
+}
+
+// Image represents a native image asset placed in the scene (0x0F, item type 0x07).
+type Image struct {
+	UUID        LwwValue[[]byte] `json:"uuid"`
+	Vertices    []ImageVertex    `json:"vertices"`
+	Timestamp   CrdtID           `json:"timestamp"`
+	MoveID      *CrdtID          `json:"move_id,omitempty"`
+	Filename    string           `json:"filename,omitempty"`
+	UnknownInts []uint32         `json:"unknown_ints,omitempty"`
+}
+
+func (*Image) sceneItem() {}
+
+// AssetID returns the formatted UUID string of the referenced image asset.
+func (img *Image) AssetID() string {
+	if len(img.UUID.Value) != AssetIDBytes {
+		return ""
+	}
+	return formatUUIDLE(img.UUID.Value)
+}
+
+// BoundingRect returns the axis-aligned bounding box of the placement quad.
+func (img *Image) BoundingRect() (Rectangle, bool) {
+	if len(img.Vertices) == 0 {
+		return Rectangle{}, false
+	}
+	minX, maxX := img.Vertices[0].X, img.Vertices[0].X
+	minY, maxY := img.Vertices[0].Y, img.Vertices[0].Y
+	for _, v := range img.Vertices[1:] {
+		if v.X < minX {
+			minX = v.X
+		}
+		if v.X > maxX {
+			maxX = v.X
+		}
+		if v.Y < minY {
+			minY = v.Y
+		}
+		if v.Y > maxY {
+			maxY = v.Y
+		}
+	}
+	return Rectangle{
+		X: float64(minX),
+		Y: float64(minY),
+		W: float64(maxX - minX),
+		H: float64(maxY - minY),
+	}, true
+}
 
 // Rectangle represents a highlight bounding box.
 type Rectangle struct {

@@ -2,11 +2,14 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 
 	rmscene "github.com/ghchinoy/go-rmscene"
 	"github.com/ghchinoy/go-rmscene/internal/version"
@@ -24,10 +27,14 @@ func main() {
 		err = cmdInfo(os.Args[2:])
 	case "text":
 		err = cmdText(os.Args[2:])
+	case "markdown", "md":
+		err = cmdMarkdown(os.Args[2:])
 	case "svg":
 		err = cmdSVG(os.Args[2:])
 	case "json":
 		err = cmdJSON(os.Args[2:])
+	case "blocks":
+		err = cmdBlocks(os.Args[2:])
 	case "version", "-version", "--version":
 		fmt.Println(version.Full())
 		return
@@ -53,11 +60,13 @@ Usage:
   rmscene <command> [flags] <file.rm>
 
 Commands:
-  info   Print format version, layer, stroke, highlight, and typed-text counts
-  text   Extract typed text and PDF highlights
-  svg      Render strokes and highlights as standalone SVG
-  json     Emit structured JSON summary
-  version  Print build version, commit, and platform`)
+  info      Print format version, layer, stroke, highlight, image, and typed-text counts
+  text      Extract typed text and PDF highlights
+  markdown  Export typed text and PDF highlights as Markdown
+  svg       Render strokes, highlights, and images as standalone SVG
+  json      Emit structured JSON summary
+  blocks    Dump raw .rm v6 top-level blocks (add --data for details)
+  version   Print build version, commit, and platform`)
 }
 
 func cmdInfo(args []string) error {
@@ -81,9 +90,42 @@ func cmdInfo(args []string) error {
 	fmt.Printf("Layers:     %d\n", s.Layers)
 	fmt.Printf("Strokes:    %d (%d points)\n", s.Lines, s.Points)
 	fmt.Printf("Highlights: %d\n", s.Highlights)
+	if s.Images > 0 {
+		fmt.Printf("Images:     %d\n", s.Images)
+	}
 	fmt.Printf("Typed text: %v (%d chars)\n", s.HasTypedText, s.TypedTextChars)
 	if s.UnreadableCount > 0 {
 		fmt.Printf("Unreadable: %d blocks\n", s.UnreadableCount)
+	}
+	return nil
+}
+
+func cmdMarkdown(args []string) error {
+	fs := flag.NewFlagSet("markdown", flag.ContinueOnError)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return fmt.Errorf("usage: rmscene markdown <file.rm>")
+	}
+	tree, err := rmscene.ReadFile(fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	var doc *rmscene.TextDocument
+	if tree.RootText != nil {
+		doc, err = rmscene.ParseTextDocument(tree.RootText)
+		if err != nil {
+			return err
+		}
+	}
+	highlights, err := rmscene.ExtractHighlights(tree)
+	if err != nil {
+		return err
+	}
+	md := rmscene.FormatMarkdown(doc, highlights)
+	if md != "" {
+		fmt.Print(md)
 	}
 	return nil
 }
@@ -123,29 +165,71 @@ func cmdSVG(args []string) error {
 	fs := flag.NewFlagSet("svg", flag.ContinueOnError)
 	bg := fs.String("bg", "#ffffff", "background fill color (empty for transparent)")
 	outPath := fs.String("out", "", "output SVG path (default: stdout)")
+	imagesDir := fs.String("images-dir", "", "directory containing PNG image assets (default: sibling <page> directory if present)")
+	embedImages := fs.Bool("embed-images", false, "embed referenced PNG images as base64 data URIs")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return fmt.Errorf("usage: rmscene svg [--bg #ffffff] [--out file.svg] <file.rm>")
+		return fmt.Errorf("usage: rmscene svg [--bg #ffffff] [--out file.svg] [--images-dir dir] [--embed-images] <file.rm>")
 	}
-	tree, err := rmscene.ReadFile(fs.Arg(0))
+	inPath := fs.Arg(0)
+	tree, err := rmscene.ReadFile(inPath)
 	if err != nil {
 		return err
+	}
+	imgDir := *imagesDir
+	if imgDir == "" {
+		candidate := strings.TrimSuffix(inPath, filepath.Ext(inPath))
+		if info, statErr := os.Stat(candidate); statErr == nil && info.IsDir() {
+			imgDir = candidate
+		}
+	}
+	opts := rmscene.SVGOptions{
+		Background:  *bg,
+		ImagesDir:   imgDir,
+		EmbedImages: *embedImages,
 	}
 	if *outPath != "" {
 		f, err := os.Create(*outPath)
 		if err != nil {
 			return err
 		}
-		renderErr := rmscene.RenderSVG(tree, f, rmscene.SVGOptions{Background: *bg})
+		renderErr := rmscene.RenderSVG(tree, f, opts)
 		closeErr := f.Close()
 		if renderErr != nil {
 			return renderErr
 		}
 		return closeErr
 	}
-	return rmscene.RenderSVG(tree, os.Stdout, rmscene.SVGOptions{Background: *bg})
+	return rmscene.RenderSVG(tree, os.Stdout, opts)
+}
+
+func cmdBlocks(args []string) error {
+	fs := flag.NewFlagSet("blocks", flag.ContinueOnError)
+	showData := fs.Bool("data", false, "include decoded block fields in output")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return fmt.Errorf("usage: rmscene blocks [--data] <file.rm>")
+	}
+	raw, err := os.ReadFile(fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	blocks, err := rmscene.ReadBlocks(bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	for i, blk := range blocks {
+		if *showData {
+			fmt.Printf("[%03d] type=0x%02X %T %+v\n", i, blk.BlockType(), blk, blk)
+		} else {
+			fmt.Printf("[%03d] type=0x%02X %T\n", i, blk.BlockType(), blk)
+		}
+	}
+	return nil
 }
 
 func cmdJSON(args []string) error {

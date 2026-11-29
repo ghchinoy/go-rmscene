@@ -19,6 +19,8 @@ const (
 	BlockTypeAuthorIDs      uint8 = 0x09
 	BlockTypePageInfo       uint8 = 0x0A
 	BlockTypeSceneInfo      uint8 = 0x0D
+	BlockTypeSceneImageInfo uint8 = 0x0E
+	BlockTypeSceneImageItem uint8 = 0x0F
 )
 
 // Item sub-types inside SceneItemBlock subblock 6.
@@ -27,6 +29,7 @@ const (
 	ItemTypeGroup uint8 = 0x02
 	ItemTypeLine  uint8 = 0x03
 	ItemTypeText  uint8 = 0x05
+	ItemTypeImage uint8 = 0x07
 )
 
 // Block is implemented by all top-level .rm v6 blocks.
@@ -98,10 +101,33 @@ type SceneInfoBlock struct {
 	BackgroundVisible   *LwwValue[bool]
 	RootDocumentVisible *LwwValue[bool]
 	PaperSize           *[2]uint32
-	ExtraData           []byte
+	// Firmware 3.27+ optional fields (tags 6–9).
+	Viewport     *LwwValue[Rectangle]
+	PaperSizeRaw *[2]float64
+	PaperSizeLWW *LwwValue[[2]float64]
+	UnknownByte9 *LwwValue[uint8]
+	ExtraData    []byte
 }
 
 func (*SceneInfoBlock) BlockType() uint8 { return BlockTypeSceneInfo }
+
+// SceneImageInfoBlock (0x0E) declares image assets by UUID.
+type SceneImageInfoBlock struct {
+	Images    map[string]*ImageInfo
+	ExtraData []byte
+}
+
+func (*SceneImageInfoBlock) BlockType() uint8 { return BlockTypeSceneImageInfo }
+
+// SceneImageItemBlock (0x0F) places an image asset in the scene tree.
+type SceneImageItemBlock struct {
+	ParentID       CrdtID
+	Item           CrdtSequenceItem[*Image]
+	ExtraValueData []byte
+	ExtraData      []byte
+}
+
+func (*SceneImageItemBlock) BlockType() uint8 { return BlockTypeSceneImageItem }
 
 // SceneGlyphItemBlock (0x03)
 type SceneGlyphItemBlock struct {
@@ -194,6 +220,10 @@ func ReadNextBlock(r *TaggedBlockReader) (Block, error) {
 		block, parseErr = readPageInfoBlock(r)
 	case BlockTypeSceneInfo:
 		block, parseErr = readSceneInfoBlock(r)
+	case BlockTypeSceneImageInfo:
+		block, parseErr = readSceneImageInfoBlock(r)
+	case BlockTypeSceneImageItem:
+		block, parseErr = readSceneImageItemBlock(r)
 	default:
 		raw, err := r.Data.ReadBytes(int(info.Size))
 		if err != nil {
@@ -225,7 +255,43 @@ func ReadNextBlock(r *TaggedBlockReader) (Block, error) {
 	if err := r.EndBlock(); err != nil {
 		return nil, err
 	}
+	if len(info.ExtraData) > 0 {
+		setBlockExtraData(block, info.ExtraData)
+	}
 	return block, nil
+}
+
+func setBlockExtraData(block Block, extra []byte) {
+	switch b := block.(type) {
+	case *MigrationInfoBlock:
+		b.ExtraData = extra
+	case *SceneTreeBlock:
+		b.ExtraData = extra
+	case *TreeNodeBlock:
+		b.ExtraData = extra
+	case *AuthorIDsBlock:
+		b.ExtraData = extra
+	case *PageInfoBlock:
+		b.ExtraData = extra
+	case *SceneInfoBlock:
+		b.ExtraData = extra
+	case *SceneImageInfoBlock:
+		b.ExtraData = extra
+	case *SceneImageItemBlock:
+		b.ExtraData = extra
+	case *SceneGlyphItemBlock:
+		b.ExtraData = extra
+	case *SceneGroupItemBlock:
+		b.ExtraData = extra
+	case *SceneLineItemBlock:
+		b.ExtraData = extra
+	case *SceneTextItemBlock:
+		b.ExtraData = extra
+	case *SceneTombstoneItemBlock:
+		b.ExtraData = extra
+	case *RootTextBlock:
+		b.ExtraData = extra
+	}
 }
 
 func readMigrationInfoBlock(r *TaggedBlockReader) (*MigrationInfoBlock, error) {
@@ -403,28 +469,217 @@ func readSceneInfoBlock(r *TaggedBlockReader) (*SceneInfoBlock, error) {
 		return nil, err
 	}
 	out := &SceneInfoBlock{CurrentLayer: curLayer}
-	if r.BytesRemainingInBlock() > 0 && r.HasSubblock(2) {
+	if r.HasSubblock(2) {
 		v, err := r.ReadLwwBool(2)
 		if err != nil {
 			return nil, err
 		}
 		out.BackgroundVisible = &v
 	}
-	if r.BytesRemainingInBlock() > 0 && r.HasSubblock(3) {
+	if r.HasSubblock(3) {
 		v, err := r.ReadLwwBool(3)
 		if err != nil {
 			return nil, err
 		}
 		out.RootDocumentVisible = &v
 	}
-	if r.BytesRemainingInBlock() > 0 && r.HasSubblock(5) {
+	if r.HasSubblock(5) {
 		p, err := r.ReadIntPair(5)
 		if err != nil {
 			return nil, err
 		}
 		out.PaperSize = &p
 	}
+	if r.HasSubblock(6) {
+		vp, err := r.ReadLwwDoubleRect(6)
+		if err != nil {
+			return nil, err
+		}
+		out.Viewport = &vp
+	}
+	if r.HasSubblock(7) {
+		raw, err := r.ReadDoublePair(7)
+		if err != nil {
+			return nil, err
+		}
+		out.PaperSizeRaw = &raw
+	}
+	if r.HasSubblock(8) {
+		lww, err := r.ReadLwwDoublePair(8)
+		if err != nil {
+			return nil, err
+		}
+		out.PaperSizeLWW = &lww
+	}
+	if r.HasSubblock(9) {
+		b9, err := r.ReadLwwSubblockByte(9)
+		if err != nil {
+			return nil, err
+		}
+		out.UnknownByte9 = &b9
+	}
 	return out, nil
+}
+
+func readSceneImageInfoBlock(r *TaggedBlockReader) (*SceneImageInfoBlock, error) {
+	images := make(map[string]*ImageInfo)
+	_, err := r.ReadSubblock(1, func(*SubBlockInfo) error {
+		n, err := r.Data.ReadVaruint()
+		if err != nil {
+			return err
+		}
+		for i := uint64(0); i < n; i++ {
+			_, err := r.ReadSubblock(0, func(*SubBlockInfo) error {
+				rawUUID, err := r.Data.ReadBytes(AssetIDBytes)
+				if err != nil {
+					return err
+				}
+				filename, err := r.ReadLwwString(1)
+				if err != nil {
+					return err
+				}
+				flags, err := r.ReadLwwBytes(2)
+				if err != nil {
+					return err
+				}
+				images[formatUUIDLE(rawUUID)] = &ImageInfo{
+					Filename: filename,
+					Flags:    flags,
+				}
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &SceneImageInfoBlock{Images: images}, nil
+}
+
+func readSceneImageItemBlock(r *TaggedBlockReader) (*SceneImageItemBlock, error) {
+	parentID, itemID, leftID, rightID, delLen, err := readSceneItemHeader(r)
+	if err != nil {
+		return nil, err
+	}
+	blk := &SceneImageItemBlock{
+		ParentID: parentID,
+		Item: CrdtSequenceItem[*Image]{
+			ItemID:        itemID,
+			LeftID:        leftID,
+			RightID:       rightID,
+			DeletedLength: delLen,
+		},
+	}
+	if r.HasSubblock(6) {
+		sb, err := r.ReadSubblock(6, func(*SubBlockInfo) error {
+			it, err := r.Data.ReadUint8()
+			if err != nil {
+				return err
+			}
+			if it != ItemTypeImage {
+				return fmt.Errorf("rmscene: expected image item type 0x%02X, got 0x%02X", ItemTypeImage, it)
+			}
+			img, err := readImage(r)
+			if err != nil {
+				return err
+			}
+			blk.Item.Value = img
+			blk.Item.HasValue = true
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		blk.ExtraValueData = sb.ExtraData
+	}
+	return blk, nil
+}
+
+func readImage(r *TaggedBlockReader) (*Image, error) {
+	assetID, err := r.ReadLwwBytes(1)
+	if err != nil {
+		return nil, err
+	}
+	if len(assetID.Value) != AssetIDBytes {
+		return nil, fmt.Errorf("rmscene: image asset id is %d bytes, expected %d", len(assetID.Value), AssetIDBytes)
+	}
+	ts, err := r.ReadID(2)
+	if err != nil {
+		return nil, err
+	}
+
+	var vertices []ImageVertex
+	_, err = r.ReadSubblock(3, func(*SubBlockInfo) error {
+		numFloats, err := r.Data.ReadVaruint()
+		if err != nil {
+			return err
+		}
+		if numFloats == 0 || numFloats%4 != 0 {
+			return fmt.Errorf("rmscene: image vertex data is not a whole number of (x, y, u, v) tuples: %d floats", numFloats)
+		}
+		count := int(numFloats / 4)
+		vertices = make([]ImageVertex, count)
+		for i := 0; i < count; i++ {
+			x, err := r.Data.ReadFloat32()
+			if err != nil {
+				return err
+			}
+			y, err := r.Data.ReadFloat32()
+			if err != nil {
+				return err
+			}
+			u, err := r.Data.ReadFloat32()
+			if err != nil {
+				return err
+			}
+			v, err := r.Data.ReadFloat32()
+			if err != nil {
+				return err
+			}
+			vertices[i] = ImageVertex{X: x, Y: y, U: u, V: v}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	var unknownInts []uint32
+	_, err = r.ReadSubblock(4, func(*SubBlockInfo) error {
+		numInts, err := r.Data.ReadVaruint()
+		if err != nil {
+			return err
+		}
+		unknownInts = make([]uint32, numInts)
+		for i := uint64(0); i < numInts; i++ {
+			v, err := r.Data.ReadUint32()
+			if err != nil {
+				return err
+			}
+			unknownInts[i] = v
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	moveID, err := r.ReadIDOptional(5)
+	if err != nil {
+		return nil, err
+	}
+
+	return &Image{
+		UUID:        assetID,
+		Vertices:    vertices,
+		Timestamp:   ts,
+		MoveID:      moveID,
+		UnknownInts: unknownInts,
+	}, nil
 }
 
 func readSceneItemHeader(r *TaggedBlockReader) (parentID, itemID, leftID, rightID CrdtID, deletedLen uint32, err error) {
@@ -682,12 +937,9 @@ func readLine(r *TaggedBlockReader, version uint8) (*Line, error) {
 		return nil, err
 	}
 
-	var moveID *CrdtID
-	if r.BytesRemainingInBlock() >= 3 && r.Data.CheckTag(7, TagID) {
-		mid, err := r.ReadID(7)
-		if err == nil {
-			moveID = &mid
-		}
+	moveID, err := r.ReadIDOptional(7)
+	if err != nil {
+		return nil, err
 	}
 
 	rgba, err := r.ReadColorOptional(8)
@@ -792,6 +1044,8 @@ func readRootTextBlock(r *TaggedBlockReader) (*RootTextBlock, error) {
 
 	var textItems []CrdtSequenceItem[TextItemValue]
 	styles := make(map[CrdtID]LwwValue[ParagraphStyle])
+	styleFields := make(map[CrdtID]ParagraphStyleFields)
+	styleExtraData := make(map[CrdtID][]byte)
 
 	_, err = r.ReadSubblock(2, func(*SubBlockInfo) error {
 		// Subblock 1: Text items
@@ -825,11 +1079,17 @@ func readRootTextBlock(r *TaggedBlockReader) (*RootTextBlock, error) {
 					return err
 				}
 				for i := uint64(0); i < n; i++ {
-					cid, style, err := readTextFormat(r)
+					cid, style, fields, extra, err := readTextFormat(r)
 					if err != nil {
 						return err
 					}
 					styles[cid] = style
+					if fields != nil {
+						styleFields[cid] = *fields
+					}
+					if len(extra) > 0 {
+						styleExtraData[cid] = extra
+					}
 				}
 				return nil
 			})
@@ -862,11 +1122,13 @@ func readRootTextBlock(r *TaggedBlockReader) (*RootTextBlock, error) {
 	return &RootTextBlock{
 		BlockID: blockID,
 		Value: &Text{
-			Items:  NewCrdtSequence(textItems),
-			Styles: styles,
-			PosX:   posX,
-			PosY:   posY,
-			Width:  width,
+			Items:          NewCrdtSequence(textItems),
+			Styles:         styles,
+			StyleFields:    styleFields,
+			StyleExtraData: styleExtraData,
+			PosX:           posX,
+			PosY:           posY,
+			Width:          width,
 		},
 	}, nil
 }
@@ -915,33 +1177,40 @@ func readTextItem(r *TaggedBlockReader) (CrdtSequenceItem[TextItemValue], error)
 	return out, err
 }
 
-func readTextFormat(r *TaggedBlockReader) (CrdtID, LwwValue[ParagraphStyle], error) {
+func readTextFormat(r *TaggedBlockReader) (CrdtID, LwwValue[ParagraphStyle], *ParagraphStyleFields, []byte, error) {
 	charID, err := r.Data.ReadCrdtID()
 	if err != nil {
-		return CrdtID{}, LwwValue[ParagraphStyle]{}, err
+		return CrdtID{}, LwwValue[ParagraphStyle]{}, nil, nil, err
 	}
 	ts, err := r.ReadID(1)
 	if err != nil {
-		return CrdtID{}, LwwValue[ParagraphStyle]{}, err
+		return CrdtID{}, LwwValue[ParagraphStyle]{}, nil, nil, err
 	}
 	var style ParagraphStyle
-	_, err = r.ReadSubblock(2, func(*SubBlockInfo) error {
-		c, err := r.Data.ReadUint8()
+	var fields *ParagraphStyleFields
+	sb, err := r.ReadSubblock(2, func(*SubBlockInfo) error {
+		// Field 1 is tagged byte 0x11 (decimal 17) followed by the style code.
+		code, err := r.ReadTaggedByte(1)
 		if err != nil {
 			return err
 		}
-		if c != 17 {
-			return fmt.Errorf("rmscene: expected format sentinel 17, got %d", c)
-		}
-		code, err := r.Data.ReadUint8()
+		style = ParagraphStyle(code)
+
+		f2, err := r.ReadByteOptional(2)
 		if err != nil {
 			return err
 		}
-		style = ParagraphStylePlain
-		if code <= uint8(ParagraphStyleCheckboxChecked) {
-			style = ParagraphStyle(code)
+		f3, err := r.ReadIntOptional(3)
+		if err != nil {
+			return err
+		}
+		if f2 != nil || f3 != nil {
+			fields = &ParagraphStyleFields{Field2: f2, Field3: f3}
 		}
 		return nil
 	})
-	return charID, LwwValue[ParagraphStyle]{Timestamp: ts, Value: style}, err
+	if err != nil {
+		return CrdtID{}, LwwValue[ParagraphStyle]{}, nil, nil, err
+	}
+	return charID, LwwValue[ParagraphStyle]{Timestamp: ts, Value: style}, fields, sb.ExtraData, nil
 }

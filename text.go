@@ -1,6 +1,9 @@
 package rmscene
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // CrdtStr represents a contiguous span of characters with uniform inline styling.
 type CrdtStr struct {
@@ -15,6 +18,7 @@ type Paragraph struct {
 	Contents []CrdtStr
 	StartID  CrdtID
 	Style    LwwValue[ParagraphStyle]
+	Fields   *ParagraphStyleFields
 }
 
 // String concatenates all spans in the paragraph.
@@ -165,10 +169,16 @@ func ParseTextDocument(text *Text) (*TextDocument, error) {
 		if st, ok := text.Styles[startID]; ok {
 			style = st
 		}
+		var fields *ParagraphStyleFields
+		if f, ok := text.StyleFields[startID]; ok {
+			fCopy := f
+			fields = &fCopy
+		}
 		paragraphs = append(paragraphs, Paragraph{
 			Contents: spans,
 			StartID:  startID,
 			Style:    style,
+			Fields:   fields,
 		})
 	}
 
@@ -194,4 +204,112 @@ func ExtractHighlights(tree *SceneTree) ([]*GlyphRange, error) {
 		return nil
 	})
 	return out, err
+}
+
+// FormatMarkdown renders a TextDocument and optional PDF highlights as Markdown,
+// preserving headings, inline bold/italic spans, bullets, nested numbered lists,
+// and checkboxes.
+func FormatMarkdown(doc *TextDocument, highlights []*GlyphRange) string {
+	var lines []string
+	numCounters := make(map[int]int)
+
+	if doc != nil {
+		for _, p := range doc.Paragraphs {
+			inline := formatInlineMarkdown(p.Contents)
+			switch p.Style.Value {
+			case ParagraphStyleHeading:
+				clear(numCounters)
+				lines = append(lines, "# "+inline)
+			case ParagraphStyleBold:
+				clear(numCounters)
+				if p.Fields != nil && p.Fields.Field2 != nil && *p.Fields.Field2 == 2 && p.Fields.Field3 != nil && *p.Fields.Field3 == 3 {
+					lines = append(lines, "## "+inline)
+				} else {
+					lines = append(lines, "### "+inline)
+				}
+			case ParagraphStyleBullet:
+				clear(numCounters)
+				lines = append(lines, "- "+inline)
+			case ParagraphStyleBullet2:
+				clear(numCounters)
+				level := 1
+				if lvl, ok := p.Fields.ListLevel(); ok && lvl >= 0 {
+					level = lvl
+				}
+				lines = append(lines, strings.Repeat("  ", level)+"- "+inline)
+			case ParagraphStyleNumbered:
+				for k := range numCounters {
+					if k > 0 {
+						delete(numCounters, k)
+					}
+				}
+				numCounters[0]++
+				lines = append(lines, fmt.Sprintf("%d. %s", numCounters[0], inline))
+			case ParagraphStyleNumberedNested:
+				level := 1
+				if lvl, ok := p.Fields.ListLevel(); ok && lvl >= 0 {
+					level = lvl
+				}
+				for k := range numCounters {
+					if k > level {
+						delete(numCounters, k)
+					}
+				}
+				numCounters[level]++
+				lines = append(lines, fmt.Sprintf("%s%d. %s", strings.Repeat("  ", level), numCounters[level], inline))
+			case ParagraphStyleCheckbox:
+				clear(numCounters)
+				lines = append(lines, "- [ ] "+inline)
+			case ParagraphStyleCheckboxChecked:
+				clear(numCounters)
+				lines = append(lines, "- [x] "+inline)
+			default:
+				clear(numCounters)
+				lines = append(lines, inline)
+			}
+		}
+	}
+
+	if len(highlights) > 0 {
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, "## Highlights")
+		for _, h := range highlights {
+			lines = append(lines, "> "+h.Text)
+		}
+	}
+
+	if len(lines) == 0 {
+		return ""
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func formatInlineMarkdown(spans []CrdtStr) string {
+	var sb strings.Builder
+	for _, s := range spans {
+		if s.Text == "" {
+			continue
+		}
+		bold := s.FontWeight == "bold"
+		italic := s.FontStyle == "italic"
+		switch {
+		case bold && italic:
+			sb.WriteString("***")
+			sb.WriteString(s.Text)
+			sb.WriteString("***")
+		case bold:
+			sb.WriteString("**")
+			sb.WriteString(s.Text)
+			sb.WriteString("**")
+		case italic:
+			sb.WriteString("*")
+			sb.WriteString(s.Text)
+			sb.WriteString("*")
+		default:
+			sb.WriteString(s.Text)
+		}
+	}
+	return sb.String()
 }
