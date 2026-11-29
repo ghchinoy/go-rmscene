@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
+### Added
+
+- `.rm` v6 binary writer (`TaggedBlockWriter`, `WriteBlocks`) in `writer.go`, including `UnreadableBlock` version preservation (`ricklupton/rmscene` PR #58).
+- Bidirectional Markdown → `.rm` v6 typed-text converter (`ParseMarkdown`, `BuildTextBlocks`, `MarkdownToRM` in `markdown.go`) supporting headings (H1–H3), inline bold/italic, nested bullets, nested numbered lists, and checkboxes.
+- `rmscene from-markdown` (`from-md`) CLI subcommand for generating editable `.rm` v6 pages from Markdown files or stdin.
+- Updated `README.md`, `NOTICE`, and Diataxis `docs/` (`tutorials/`, `how-to/`, `reference/`, `explanation/`) covering bidirectional Markdown workflows and attribution to `ricklupton/` and `ddvk/`.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added
@@ -35,6 +44,7 @@ _Initial release._
 - Build-time version/commit/date stamping (`internal/version`, `Makefile`), GitHub Actions CI (`.github/workflows/ci.yml`), and tag-triggered multi-platform release workflow (`.github/workflows/release.yml` for `darwin`/`linux` `arm64`/`amd64` + `linux/armv7` + `checksums.txt`).
 - Diataxis documentation under `docs/` (`tutorials/`, `how-to/`, `reference/`, `explanation/`) and `NOTICE` / MIT `LICENSE` attribution.
 
-[Unreleased]: https://github.com/ghchinoy/go-rmscene/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ghchinoy/go-rmscene/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ghchinoy/go-rmscene/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ghchinoy/go-rmscene/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ghchinoy/go-rmscene/releases/tag/v0.1.0

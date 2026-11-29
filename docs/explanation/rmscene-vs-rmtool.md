@@ -41,6 +41,8 @@ In the Python ecosystem, `ricklupton/rmscene` is a parser library without a CLI,
 | Inspect a single `.rm` file's version, strokes, images, or highlights | **Yes** (`rmscene info`, `rmscene json`) | |
 | Dump raw `.rm` v6 blocks to debug new firmware fields | **Yes** (`rmscene blocks [--data]`) | |
 | Export a `.rm` page's typed text and highlights to plain text or Markdown | **Yes** (`rmscene text`, `rmscene markdown`) | |
+| Convert Markdown into an editable `.rm` v6 typed-text page | **Yes** (`rmscene from-markdown`) | |
+| Package `.rm` pages into a `.rmdoc` / xochitl notebook and push to tablet | | **Yes** (`rmtool`) |
 | Render a `.rm` page (strokes, highlights, embedded images) to standalone SVG | **Yes** (`rmscene svg`) | |
 | Embed `.rm` parsing/rendering inside another Go program | **Yes** (`import "github.com/ghchinoy/go-rmscene"`) | |
 

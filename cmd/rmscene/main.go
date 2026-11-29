@@ -29,6 +29,8 @@ func main() {
 		err = cmdText(os.Args[2:])
 	case "markdown", "md":
 		err = cmdMarkdown(os.Args[2:])
+	case "from-markdown", "from-md":
+		err = cmdFromMarkdown(os.Args[2:])
 	case "svg":
 		err = cmdSVG(os.Args[2:])
 	case "json":
@@ -60,13 +62,14 @@ Usage:
   rmscene <command> [flags] <file.rm>
 
 Commands:
-  info      Print format version, layer, stroke, highlight, image, and typed-text counts
-  text      Extract typed text and PDF highlights
-  markdown  Export typed text and PDF highlights as Markdown
-  svg       Render strokes, highlights, and images as standalone SVG
-  json      Emit structured JSON summary
-  blocks    Dump raw .rm v6 top-level blocks (add --data for details)
-  version   Print build version, commit, and platform`)
+  info           Print format version, layer, stroke, highlight, image, and typed-text counts
+  text           Extract typed text and PDF highlights
+  markdown       Export typed text and PDF highlights as Markdown
+  from-markdown  Convert Markdown into an editable .rm v6 typed-text file
+  svg            Render strokes, highlights, and images as standalone SVG
+  json           Emit structured JSON summary
+  blocks         Dump raw .rm v6 top-level blocks (add --data for details)
+  version        Print build version, commit, and platform`)
 }
 
 func cmdInfo(args []string) error {
@@ -128,6 +131,40 @@ func cmdMarkdown(args []string) error {
 		fmt.Print(md)
 	}
 	return nil
+}
+
+func cmdFromMarkdown(args []string) error {
+	fs := flag.NewFlagSet("from-markdown", flag.ContinueOnError)
+	outPath := fs.String("out", "", "output .rm path (default: stdout)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 1 {
+		return fmt.Errorf("usage: rmscene from-markdown [--out page.rm] [file.md]")
+	}
+	var raw []byte
+	var err error
+	if fs.NArg() == 0 || fs.Arg(0) == "-" {
+		raw, err = io.ReadAll(os.Stdin)
+	} else {
+		raw, err = os.ReadFile(fs.Arg(0))
+	}
+	if err != nil {
+		return err
+	}
+	if *outPath != "" {
+		f, err := os.Create(*outPath)
+		if err != nil {
+			return err
+		}
+		writeErr := rmscene.MarkdownToRM(string(raw), f)
+		closeErr := f.Close()
+		if writeErr != nil {
+			return writeErr
+		}
+		return closeErr
+	}
+	return rmscene.MarkdownToRM(string(raw), os.Stdout)
 }
 
 func cmdText(args []string) error {

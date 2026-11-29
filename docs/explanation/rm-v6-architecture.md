@@ -28,4 +28,4 @@ Children of a `Group` (and characters in a `RootTextBlock`) are stored as `CrdtS
 
 ## Attribution
 
-`go-rmscene` is a Go port of Rick Lupton's MIT-licensed [`ricklupton/rmscene`](https://github.com/ricklupton/rmscene) Python library, which itself builds on community reverse-engineering by `ddvk` and `remt`.
+`go-rmscene` is inspired by Rick Lupton's MIT-licensed [`ricklupton/rmscene`](https://github.com/ricklupton/rmscene) and [`ricklupton/rmc`](https://github.com/ricklupton/rmc) Python projects, builds on community reverse-engineering by [`ddvk`](https://github.com/ddvk/reader) and `remt`, and extends them with a pure-Go v6 binary writer and bidirectional Markdown ↔ `.rm` conversion.

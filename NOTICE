@@ -1,9 +1,13 @@
-go-rmscene — Go port of reMarkable .rm v6 (and v5) scene parsing & SVG rendering.
+go-rmscene — Pure-Go reMarkable .rm v6 (and v5) reader/writer, Markdown <-> .rm converter & SVG renderer.
 
-This project is an attributed Go port of Rick Lupton's `rmscene` Python library:
+This project began as an attributed Go port inspired by Rick Lupton's `rmscene`
+and `rmc` Python projects:
   https://github.com/ricklupton/rmscene
+  https://github.com/ricklupton/rmc
   Copyright (c) 2023 Rick Lupton
   Licensed under the MIT License.
 
 The underlying .rm v6 binary format reverse-engineering also builds upon
-community work by ddvk (reader.go) and remt.
+community work by ddvk (https://github.com/ddvk/reader) and remt, and
+go-rmscene extends it with firmware 3.27+ decoding, native image block SVG
+rendering, and bidirectional Markdown <-> .rm v6 conversion.

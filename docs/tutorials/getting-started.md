@@ -50,7 +50,18 @@ Export the page's visible layers and strokes as an SVG with a white paper backgr
 
 Open `page.svg` in your browser or image viewer to see the rendered handwriting.
 
+## Step 4: Convert Markdown to `.rm` (and Back)
+
+Generate an editable `.rm` v6 typed-text page from Markdown, then export it back to verify the round-trip:
+
+```bash
+printf '# Weekly Agenda\n- [ ] Review design doc\n- [x] Ship release\n' \
+  | ./bin/rmscene from-markdown --out agenda.rm
+./bin/rmscene markdown agenda.rm
+```
+
 ## Next Steps
 
-- See [Rendering SVGs & Extracting Text/Highlights](../how-to/render-and-extract.md) for Go library recipes and batch scripts.
+- See [Rendering SVGs & Extracting Text/Highlights](../how-to/render-and-extract.md) for Go library recipes, Markdown workflows, and batch scripts.
 - See [CLI & Go API Reference](../reference/api-and-cli.md) for all exported structs and functions.
+- See [Choosing Between `go-rmscene` and `rmtool`](../explanation/rmscene-vs-rmtool.md) to understand how `rmscene` composes with full-library device tools.

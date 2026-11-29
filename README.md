@@ -3,7 +3,7 @@
 [![Go Version](https://img.shields.io/badge/go-1.27.4+-00ADD8?logo=go)](https://go.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Pure-Go, zero-dependency library and CLI for decoding reMarkable `.rm` v6 (CRDT scene graph) and legacy v5 line files, extracting typed text and PDF highlights, and rendering strokes to standalone SVG. Built as an attributed MIT Go port of Rick Lupton's [`ricklupton/rmscene`](https://github.com/ricklupton/rmscene) so Go tools can process reMarkable notebooks without a Python runtime.
+Pure-Go, zero-dependency library and CLI for reading and writing reMarkable `.rm` v6 (CRDT scene graph) files (plus legacy v5 reading), bidirectional Markdown ↔ `.rm` conversion, typed-text and PDF highlight extraction, native image block decoding, and standalone SVG rendering. Inspired by [`ricklupton/rmscene`](https://github.com/ricklupton/rmscene), [`ricklupton/rmc`](https://github.com/ricklupton/rmc), and [`ddvk`](https://github.com/ddvk/reader), built so Go tools can process and author reMarkable notebooks without a Python runtime.
 
 ## Installation
 
@@ -30,8 +30,9 @@ rmscene info page.rm
 # Extract typed text and PDF highlights
 rmscene text page.rm
 
-# Export typed text and highlights as Markdown
+# Export typed text and highlights as Markdown (or convert Markdown -> editable .rm v6)
 rmscene markdown page.rm
+rmscene from-markdown --out page.rm notes.md
 
 # Render strokes, highlights, and embedded images to standalone SVG
 rmscene svg --bg "#ffffff" --embed-images --out page.svg page.rm
@@ -118,8 +119,8 @@ govulncheck ./...
 Pushing a semantic version tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which verifies tests, cross-compiles archives for `darwin/{arm64,amd64}` and `linux/{arm64,amd64,armv7}` with `checksums.txt`, and publishes a GitHub Release:
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 Local stamped builds use the [`Makefile`](Makefile):
@@ -139,5 +140,5 @@ Issues and pull requests are welcome. Before opening a PR:
 
 ## Attribution & License
 
-- Ported from [`ricklupton/rmscene`](https://github.com/ricklupton/rmscene) (Copyright (c) 2023 Rick Lupton, MIT License), building on community format research from `ddvk` and `remt`. See [NOTICE](NOTICE).
+- Inspired by [`ricklupton/rmscene`](https://github.com/ricklupton/rmscene) (Copyright (c) 2023 Rick Lupton, MIT License) and [`ricklupton/rmc`](https://github.com/ricklupton/rmc), building on `.rm` format reverse-engineering by [`ddvk`](https://github.com/ddvk/reader) and `remt`, and extended with firmware 3.27+ support and bidirectional Markdown ↔ `.rm` v6 conversion. See [NOTICE](NOTICE).
 - Licensed under the [MIT License](LICENSE).

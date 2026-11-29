@@ -71,3 +71,43 @@ err := tree.Walk(func(item rmscene.SceneItem) error {
 	return nil
 })
 ```
+
+## Convert Markdown to an Editable `.rm` v6 Page (and Back)
+
+`go-rmscene` supports bidirectional Markdown ↔ `.rm` conversion for headings (`#`, `##`, `###`), inline `**bold**` / `*italic*`, nested bullets, nested numbered lists, and checkboxes (`- [ ]`, `- [x]`):
+
+```bash
+# Markdown -> editable .rm v6 page
+rmscene from-markdown --out agenda.rm agenda.md
+
+# .rm v6 page -> Markdown
+rmscene markdown agenda.rm
+```
+
+In Go:
+
+```go
+var rmBuf bytes.Buffer
+if err := rmscene.MarkdownToRM("# Notes\n- [ ] Follow up\n", &rmBuf); err != nil {
+	return err
+}
+
+tree, err := rmscene.ReadTree(bytes.NewReader(rmBuf.Bytes()))
+if err != nil {
+	return err
+}
+doc, err := rmscene.ParseTextDocument(tree.RootText)
+if err != nil {
+	return err
+}
+fmt.Print(rmscene.FormatMarkdown(doc, nil))
+```
+
+## Render Embedded Images (`0x0E`/`0x0F`) and Debug Raw v6 Blocks
+
+For firmware 3.27+ pages with inserted images, pass `--embed-images` to inline sibling PNG assets as base64 data URIs in the SVG, or use `rmscene blocks --data` to inspect raw v6 block headers and fields:
+
+```bash
+rmscene svg --embed-images --out page.svg path/to/<page-uuid>.rm
+rmscene blocks --data path/to/<page-uuid>.rm
+```

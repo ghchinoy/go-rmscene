@@ -11,6 +11,7 @@ rmscene <command> [flags] <file.rm>
 | `info` | *(none)* | Human-readable summary (format version, layers, strokes, points, highlights, images, typed text, unreadable block count) |
 | `text` | *(none)* | Plain typed text from `RootTextBlock` followed by `[highlight] ...` lines for each `GlyphRange` |
 | `markdown` (`md`) | *(none)* | Structured Markdown with headings, inline bold/italic, bullets, nested numbered lists, checkboxes, and `## Highlights` |
+| `from-markdown` (`from-md`) | `--out` (default stdout) | Converts Markdown (stdin or file) into an editable `.rm` v6 typed-text file |
 | `svg` | `--bg` (default `#ffffff`), `--out` (default stdout), `--images-dir`, `--embed-images` | Standalone SVG document (strokes, highlights, and `<image>` placements) |
 | `json` | *(none)* | Indented JSON serialization of `rmscene.Summary` |
 | `blocks` | `--data` | Lists raw `.rm` v6 top-level block types (and decoded fields with `--data`) |
@@ -29,6 +30,10 @@ rmscene <command> [flags] <file.rm>
 - `ExtractText(text *Text) (string, error)` — Returns plain text joined by newlines.
 - `ExtractHighlights(tree *SceneTree) ([]*GlyphRange, error)` — Returns all `GlyphRange` items in topological order.
 - `FormatMarkdown(doc *TextDocument, highlights []*GlyphRange) string` — Formats typed paragraphs (headings, nested lists, checkboxes, inline bold/italic) and highlights as Markdown.
+- `ParseMarkdown(md string) *TextDocument` — Parses Markdown (H1–H3, inline bold/italic, nested bullets/numbered lists, checkboxes) into a `TextDocument`.
+- `BuildTextBlocks(doc *TextDocument, authorUUID string) []Block` — Builds a valid `.rm` v6 block sequence for an editable typed-text page.
+- `WriteBlocks(w io.Writer, blocks []Block) error` — Serializes `.rm` v6 blocks (preserving `UnreadableBlock` versions).
+- `MarkdownToRM(md string, w io.Writer) error` — Convenience helper combining `ParseMarkdown`, `BuildTextBlocks`, and `WriteBlocks`.
 
 ### Supported `.rm` v6 Block Types
 
