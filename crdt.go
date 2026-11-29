@@ -73,6 +73,9 @@ func (s *CrdtSequence[T]) Values() ([]T, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(keys) == 0 {
+		return nil, nil
+	}
 	out := make([]T, 0, len(keys))
 	for _, k := range keys {
 		if it := s.items[k]; it.HasValue {

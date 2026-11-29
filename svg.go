@@ -136,11 +136,11 @@ func renderLineSVG(line *Line, w io.Writer, xOffset float64) error {
 	for i, pt := range line.Points {
 		x := float64(pt.X) + xOffset
 		y := float64(pt.Y)
+		op := "L"
 		if i == 0 {
-			fmt.Fprintf(&d, "M%.2f %.2f", x, y)
-		} else {
-			fmt.Fprintf(&d, "L%.2f %.2f", x, y)
+			op = "M"
 		}
+		fmt.Fprintf(&d, "%s%.2f %.2f", op, x, y)
 	}
 	if len(line.Points) == 1 {
 		pt := line.Points[0]

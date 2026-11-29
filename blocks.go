@@ -896,10 +896,10 @@ func readTextItem(r *TaggedBlockReader) (CrdtSequenceItem[TextItemValue], error)
 			if err != nil {
 				return err
 			}
+			val.Text = txt
 			if fmtCode != nil {
+				val.Text = ""
 				val.FormatCode = fmtCode
-			} else {
-				val.Text = txt
 			}
 		}
 		out = CrdtSequenceItem[TextItemValue]{
@@ -937,10 +937,9 @@ func readTextFormat(r *TaggedBlockReader) (CrdtID, LwwValue[ParagraphStyle], err
 		if err != nil {
 			return err
 		}
+		style = ParagraphStylePlain
 		if code <= uint8(ParagraphStyleCheckboxChecked) {
 			style = ParagraphStyle(code)
-		} else {
-			style = ParagraphStylePlain
 		}
 		return nil
 	})

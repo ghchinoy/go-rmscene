@@ -43,7 +43,7 @@ func main() {
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintln(w, `rmscene — pure-Go reMarkable .rm v6/v5 parser and SVG renderer
+	_, _ = fmt.Fprintln(w, `rmscene — pure-Go reMarkable .rm v6/v5 parser and SVG renderer
 
 Usage:
   rmscene <command> [flags] <file.rm>
@@ -128,16 +128,19 @@ func cmdSVG(args []string) error {
 	if err != nil {
 		return err
 	}
-	var out io.Writer = os.Stdout
 	if *outPath != "" {
 		f, err := os.Create(*outPath)
 		if err != nil {
 			return err
 		}
-		defer f.Close()
-		out = f
+		renderErr := rmscene.RenderSVG(tree, f, rmscene.SVGOptions{Background: *bg})
+		closeErr := f.Close()
+		if renderErr != nil {
+			return renderErr
+		}
+		return closeErr
 	}
-	return rmscene.RenderSVG(tree, out, rmscene.SVGOptions{Background: *bg})
+	return rmscene.RenderSVG(tree, os.Stdout, rmscene.SVGOptions{Background: *bg})
 }
 
 func cmdJSON(args []string) error {
