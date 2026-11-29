@@ -112,6 +112,11 @@ go build -o bin/rmscene ./cmd/rmscene
 # Optional static analysis and vulnerability checks
 golangci-lint run ./...
 govulncheck ./...
+
+# Reproducible public corpus stress tests, benchmarks, and fuzzing (see testdata/README.md)
+make fetch-corpus
+make test-corpus
+make bench
 ```
 
 ## Publishing / Releasing
