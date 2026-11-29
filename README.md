@@ -111,11 +111,18 @@ govulncheck ./...
 
 ## Publishing / Releasing
 
-`go-rmscene` is distributed as a standard Go module via Git semantic version tags:
+Pushing a semantic version tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which verifies tests, cross-compiles archives for `darwin/{arm64,amd64}` and `linux/{arm64,amd64,armv7}` with `checksums.txt`, and publishes a GitHub Release:
 
 ```bash
 git tag v0.1.0
 git push origin v0.1.0
+```
+
+Local stamped builds use the [`Makefile`](Makefile):
+
+```bash
+make build
+./bin/rmscene version
 ```
 
 ## Contributing

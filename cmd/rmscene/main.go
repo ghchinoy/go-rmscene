@@ -9,6 +9,7 @@ import (
 	"os"
 
 	rmscene "github.com/ghchinoy/go-rmscene"
+	"github.com/ghchinoy/go-rmscene/internal/version"
 )
 
 func main() {
@@ -27,6 +28,9 @@ func main() {
 		err = cmdSVG(os.Args[2:])
 	case "json":
 		err = cmdJSON(os.Args[2:])
+	case "version", "-version", "--version":
+		fmt.Println(version.Full())
+		return
 	case "-h", "--help", "help":
 		usage(os.Stdout)
 		return
@@ -51,8 +55,9 @@ Usage:
 Commands:
   info   Print format version, layer, stroke, highlight, and typed-text counts
   text   Extract typed text and PDF highlights
-  svg    Render strokes and highlights as standalone SVG
-  json   Emit structured JSON summary`)
+  svg      Render strokes and highlights as standalone SVG
+  json     Emit structured JSON summary
+  version  Print build version, commit, and platform`)
 }
 
 func cmdInfo(args []string) error {

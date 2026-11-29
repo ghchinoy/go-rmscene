@@ -12,6 +12,7 @@ rmscene <command> [flags] <file.rm>
 | `text` | *(none)* | Plain typed text from `RootTextBlock` followed by `[highlight] ...` lines for each `GlyphRange` |
 | `svg` | `--bg` (default `#ffffff`), `--out` (default stdout) | Standalone SVG document |
 | `json` | *(none)* | Indented JSON serialization of `rmscene.Summary` |
+| `version` | *(or `--version`)* | Build version, commit SHA, build date, and `GOOS/GOARCH` |
 
 ## Go Package Reference (`github.com/ghchinoy/go-rmscene`)
 
