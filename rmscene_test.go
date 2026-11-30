@@ -462,7 +462,7 @@ func TestImageBlocks_AndSecondPassResolution(t *testing.T) {
 		return nil
 	})
 	if found == nil {
-		t.Fatal("expected *Image in SceneTree")
+		t.Fatal("SceneTree.Walk(imageStream) found no *Image item, want 1")
 	}
 	if found.Filename != "diagram.png" {
 		t.Errorf("Image.Filename = %q, want %q", found.Filename, "diagram.png")
@@ -472,7 +472,7 @@ func TestImageBlocks_AndSecondPassResolution(t *testing.T) {
 	}
 	rect, ok := found.BoundingRect()
 	if !ok || rect != (Rectangle{X: -100, Y: 200, W: 400, H: 300}) {
-		t.Errorf("BoundingRect() = %+v, %v; want {-100 200 400 300}, true", rect, ok)
+		t.Errorf("Image.BoundingRect(%+v) = %+v, %v; want {-100 200 400 300}, true", found.Vertices, rect, ok)
 	}
 
 	// Verify SVG rendering with both linked and embedded image modes.
@@ -555,7 +555,7 @@ func TestParagraphStylesAndFormatMarkdown(t *testing.T) {
 		"",
 	}, "\n")
 	if got != want {
-		t.Errorf("FormatMarkdown() =\n%s\nwant:\n%s", got, want)
+		t.Errorf("FormatMarkdown(%+v, %+v) =\n%s\nwant:\n%s", doc, highlights, got, want)
 	}
 }
 
@@ -585,7 +585,7 @@ func TestReadTextFormat_PreservesUnknownStyleAndFields(t *testing.T) {
 	}
 	lvl, ok := fields.ListLevel()
 	if !ok || lvl != 2 {
-		t.Errorf("ListLevel() = %d, %v; want 2, true", lvl, ok)
+		t.Errorf("ParagraphStyleFields(%+v).ListLevel() = %d, %v; want 2, true", fields, lvl, ok)
 	}
 	if !bytes.Equal(extra, []byte{0xFF}) {
 		t.Errorf("extra = %x, want ff", extra)

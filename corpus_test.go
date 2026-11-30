@@ -107,7 +107,8 @@ func TestCorpus(t *testing.T) {
 			doc, err := ParseTextDocument(tree.RootText)
 			if err != nil {
 				t.Errorf("ParseTextDocument(%s): %v", path, err)
-			} else {
+			}
+			if err == nil {
 				highlights, _ := ExtractHighlights(tree)
 				if FormatMarkdown(doc, highlights) != "" {
 					markdownPages++

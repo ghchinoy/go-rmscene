@@ -139,14 +139,11 @@ func renderImageSVG(img *Image, w io.Writer, xOffset float64, opts SVGOptions) e
 	}
 	if opts.ImagesDir != "" {
 		fullPath := filepath.Join(opts.ImagesDir, img.Filename)
+		href = fullPath
 		if opts.EmbedImages {
 			if data, err := os.ReadFile(fullPath); err == nil {
 				href = "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
-			} else {
-				href = fullPath
 			}
-		} else {
-			href = fullPath
 		}
 	}
 	_, err := fmt.Fprintf(w,

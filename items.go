@@ -219,21 +219,21 @@ type Image struct {
 func (*Image) sceneItem() {}
 
 // AssetID returns the formatted UUID string of the referenced image asset.
-func (img *Image) AssetID() string {
-	if len(img.UUID.Value) != AssetIDBytes {
+func (i *Image) AssetID() string {
+	if len(i.UUID.Value) != AssetIDBytes {
 		return ""
 	}
-	return formatUUIDLE(img.UUID.Value)
+	return formatUUIDLE(i.UUID.Value)
 }
 
 // BoundingRect returns the axis-aligned bounding box of the placement quad.
-func (img *Image) BoundingRect() (Rectangle, bool) {
-	if len(img.Vertices) == 0 {
+func (i *Image) BoundingRect() (Rectangle, bool) {
+	if len(i.Vertices) == 0 {
 		return Rectangle{}, false
 	}
-	minX, maxX := img.Vertices[0].X, img.Vertices[0].X
-	minY, maxY := img.Vertices[0].Y, img.Vertices[0].Y
-	for _, v := range img.Vertices[1:] {
+	minX, maxX := i.Vertices[0].X, i.Vertices[0].X
+	minY, maxY := i.Vertices[0].Y, i.Vertices[0].Y
+	for _, v := range i.Vertices[1:] {
 		if v.X < minX {
 			minX = v.X
 		}
