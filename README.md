@@ -100,7 +100,7 @@ Documentation in [`docs/`](docs/README.md) follows the [Diataxis](https://diatax
 - **Tutorial:** [Getting Started with `go-rmscene`](docs/tutorials/getting-started.md) — install, inspect a page, and render your first SVG.
 - **How-To Guides:** [Rendering SVGs & Extracting Text/Highlights](docs/how-to/render-and-extract.md) — batch workflows and library recipes.
 - **Reference:** [CLI & Go API Reference](docs/reference/api-and-cli.md) — subcommands, flags, exported types, and `.rm` v6 block IDs.
-- **Explanation:** [Understanding `.rm` v6 CRDT Scene Architecture](docs/explanation/rm-v6-architecture.md) and [Choosing Between `go-rmscene` (`rmscene`) and `rmtool`](docs/explanation/rmscene-vs-rmtool.md).
+- **Explanation:** [Understanding `.rm` v6 CRDT Scene Architecture](docs/explanation/rm-v6-architecture.md) and [Choosing Between `go-rmscene` (`rmscene`) and `remtool`](docs/explanation/rmscene-vs-remtool.md).
 
 ## Local Development Setup
 

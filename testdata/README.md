@@ -16,7 +16,7 @@ make bench
 make fuzz
 ```
 
-You can also point `RMS_CORPUS_DIR` at your own local reMarkable mirror (e.g., from `rmtool mirror`):
+You can also point `RMS_CORPUS_DIR` at your own local reMarkable mirror (e.g., from `remtool mirror`):
 
 ```bash
 RMS_CORPUS_DIR=../remarkable/cache/xochitl go test -v -run TestCorpus .

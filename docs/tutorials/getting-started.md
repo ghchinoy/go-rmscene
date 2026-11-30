@@ -64,4 +64,4 @@ printf '# Weekly Agenda\n- [ ] Review design doc\n- [x] Ship release\n' \
 
 - See [Rendering SVGs & Extracting Text/Highlights](../how-to/render-and-extract.md) for Go library recipes, Markdown workflows, and batch scripts.
 - See [CLI & Go API Reference](../reference/api-and-cli.md) for all exported structs and functions.
-- See [Choosing Between `go-rmscene` and `rmtool`](../explanation/rmscene-vs-rmtool.md) to understand how `rmscene` composes with full-library device tools.
+- See [Choosing Between `go-rmscene` and `remtool`](../explanation/rmscene-vs-remtool.md) to understand how `rmscene` composes with full-library device tools.
