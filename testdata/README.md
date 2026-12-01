@@ -6,10 +6,10 @@ Binary `.rm` test fixtures are **not** committed to git history (`testdata/corpu
 # 1. Fetch 34 pinned public .rm fixtures into testdata/corpus/
 make fetch-corpus
 
-# 2. Run the corpus sweep (parsing, summarization, Markdown, and SVG rendering)
+# 2. Run the corpus sweep (read, Markdown, SVG, WriteBlocks round-trip, and UpsertLayer)
 make test-corpus
 
-# 3. Run throughput benchmarks (read, SVG render, Markdown round-trip)
+# 3. Run throughput benchmarks (read, write, SVG render, Markdown round-trip, UpsertLayer)
 make bench
 
 # 4. Run Go native fuzzing (seeded with testdata/corpus/ when present)
@@ -19,10 +19,10 @@ make fuzz
 You can also point `RMS_CORPUS_DIR` at your own local reMarkable mirror (e.g., from `remtool mirror`):
 
 ```bash
-RMS_CORPUS_DIR=../remarkable/cache/xochitl go test -v -run TestCorpus .
+RMS_CORPUS_DIR=../remarkable/cache/xochitl go test -v -run 'TestCorpus|TestWriteBlocks_CorpusRoundTrip' .
 ```
 
-## Reference Results (`v0.3.0`, 2026-11-29)
+## Reference Results (`v0.4.0`, 2026-12-01)
 
 Measured on **Apple M5 (`darwin/arm64`)**, Go `1.27.4`, against the 34 pinned public fixtures (`scripts/fetch-corpus.sh`):
 
@@ -35,15 +35,17 @@ Measured on **Apple M5 (`darwin/arm64`)**, Go `1.27.4`, against the 34 pinned pu
 | Firmware 3.27+ `SceneInfo` hits | `2` (`0` unread `ExtraData`) |
 | Firmware 3.28 image blocks (`0x0E`/`0x0F`) | `4` (`Image_v3.28.rm`) |
 | Typed-text pages formatted to Markdown | `15` |
-| Total sweep wall time | `0.03s` |
+| `WriteBlocks` + `UpsertLayer` round-trip mismatches | `0` / `34` (`1` image round-tripped, `0.03s`) |
 
 ### Throughput Benchmarks (`make bench`)
 
 | Benchmark | Time / op | Throughput | Allocations |
 | :--- | :--- | :--- | :--- |
-| `BenchmarkCorpusReadTree-10` (34 files) | `3.30 ms/op` | `236.86 MB/s` (~10,300 pages/s) | `2.85 MB/op` (`315,556` allocs) |
-| `BenchmarkCorpusRenderSVG-10` (34 files) | `5.11 ms/op` | ~6,650 pages/s | `4.08 MB/op` (`147,749` allocs) |
-| `BenchmarkMarkdownRoundTrip-10` | `88.4 µs/op` | ~11,300 round-trips/s | `214 KB/op` (`3,581` allocs) |
+| `BenchmarkCorpusReadTree-10` (34 files) | `3.21 ms/op` | `243.78 MB/s` (~10,600 pages/s) | `2.85 MB/op` (`315,556` allocs) |
+| `BenchmarkCorpusWriteBlocks-10` (34 files) | `2.64 ms/op` | `295.89 MB/s` (~12,900 pages/s) | `4.33 MB/op` (`322,223` allocs) |
+| `BenchmarkCorpusRenderSVG-10` (34 files) | `5.16 ms/op` | ~6,590 pages/s | `4.08 MB/op` (`147,749` allocs) |
+| `BenchmarkMarkdownRoundTrip-10` | `89.2 µs/op` | ~11,200 round-trips/s | `214 KB/op` (`3,581` allocs) |
+| `BenchmarkUpsertLayer-10` (`UpsertLayer` + `WriteBlocks`) | `122.2 µs/op` | ~8,180 upserts/s | `227 KB/op` (`15,397` allocs) |
 
 ### Native Fuzzing (`5s` sanity pass)
 

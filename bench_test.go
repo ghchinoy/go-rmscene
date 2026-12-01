@@ -106,3 +106,77 @@ func BenchmarkMarkdownRoundTrip(b *testing.B) {
 		_ = FormatMarkdown(doc, nil)
 	}
 }
+
+func BenchmarkCorpusWriteBlocks(b *testing.B) {
+	payloads := loadCorpusFiles(b)
+	var blockSets [][]Block
+	var totalBytes int64
+	for _, raw := range payloads {
+		if len(raw) < len(HeaderV6) || string(raw[:len(HeaderV6)]) != HeaderV6 {
+			continue
+		}
+		blocks, err := ReadBlocks(bytes.NewReader(raw))
+		if err != nil {
+			b.Fatalf("ReadBlocks error: %v", err)
+		}
+		blockSets = append(blockSets, blocks)
+		totalBytes += int64(len(raw))
+	}
+	b.SetBytes(totalBytes)
+	var buf bytes.Buffer
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		for _, blocks := range blockSets {
+			buf.Reset()
+			if err := WriteBlocks(&buf, blocks); err != nil {
+				b.Fatalf("WriteBlocks error: %v", err)
+			}
+		}
+	}
+}
+
+func BenchmarkUpsertLayer(b *testing.B) {
+	payloads := loadCorpusFiles(b)
+	var baseBlocks []Block
+	for _, raw := range payloads {
+		if len(raw) >= len(HeaderV6) && string(raw[:len(HeaderV6)]) == HeaderV6 {
+			blocks, err := ReadBlocks(bytes.NewReader(raw))
+			if err == nil && len(blocks) > 10 {
+				baseBlocks = blocks
+				break
+			}
+		}
+	}
+	if len(baseBlocks) == 0 {
+		b.Skip("no v6 fixture available for BenchmarkUpsertLayer")
+	}
+	items := []LayerItem{
+		LineLayerItem(&Line{
+			Color:          PenColorBlue,
+			ColorRGBA:      &RGBA{R: 21, G: 101, B: 192, A: 255},
+			Tool:           PenFineliner2,
+			ThicknessScale: 2.0,
+			Points:         []Point{{X: 100, Y: 100, Width: 10}, {X: 500, Y: 100, Width: 10}},
+		}),
+		ImageLayerItem(ImagePlacement{
+			AssetID:  "33333333-3333-4333-8333-333333333333",
+			Filename: "card.png",
+			X:        120,
+			Y:        140,
+			W:        400,
+			H:        250,
+		}),
+	}
+	var buf bytes.Buffer
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		merged, err := UpsertLayer(baseBlocks, "99999999-9999-4999-8999-999999999999", "Agent Responses", items)
+		if err != nil {
+			b.Fatalf("UpsertLayer error: %v", err)
+		}
+		buf.Reset()
+		if err := WriteBlocks(&buf, merged); err != nil {
+			b.Fatalf("WriteBlocks error: %v", err)
+		}
+	}
+}

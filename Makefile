@@ -31,7 +31,7 @@ fetch-corpus:
 	./scripts/fetch-corpus.sh
 
 test-corpus:
-	RMS_CORPUS_DIR=testdata/corpus go test -v -run TestCorpus .
+	RMS_CORPUS_DIR=testdata/corpus go test -v -run 'TestCorpus|TestWriteBlocks_CorpusRoundTrip' .
 
 bench:
 	go test -bench=. -benchmem -run=^$$ .
