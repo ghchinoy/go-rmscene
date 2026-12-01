@@ -32,7 +32,10 @@ rmscene <command> [flags] <file.rm>
 - `FormatMarkdown(doc *TextDocument, highlights []*GlyphRange) string` — Formats typed paragraphs (headings, nested lists, checkboxes, inline bold/italic) and highlights as Markdown.
 - `ParseMarkdown(md string) *TextDocument` — Parses Markdown (H1–H3, inline bold/italic, nested bullets/numbered lists, checkboxes) into a `TextDocument`.
 - `BuildTextBlocks(doc *TextDocument, authorUUID string) []Block` — Builds a valid `.rm` v6 block sequence for an editable typed-text page.
-- `WriteBlocks(w io.Writer, blocks []Block) error` — Serializes `.rm` v6 blocks (preserving `UnreadableBlock` versions).
+- `WriteBlocks(w io.Writer, blocks []Block) error` — Serializes `.rm` v6 blocks (strokes `0x05`, highlights `0x03`, tombstones `0x06`/`0x08`, native images `0x0E`/`0x0F`, text, metadata, and `UnreadableBlock` versions).
+- `AllocateAuthorID(blocks []Block, authorUUID string) (uint8, []Block, error)` — Idempotently allocates a non-colliding `uint8` author ID in `AuthorIDsBlock`.
+- `UpsertLayer(existingBlocks []Block, authorUUID, label string, items []LayerItem) ([]Block, error)` — Creates or replaces a named toggleable `Group` layer under `RootID` containing `LineLayerItem` strokes and/or `ImageLayerItem` (`0x0E`/`0x0F`) positioned PNG cards while preserving all other layers, `SceneInfo.CurrentLayer`, user images, and `UnreadableBlock`s.
+- `RemoveLayer(existingBlocks []Block, label string) ([]Block, error)` — Removes a named layer and its exclusively owned items/image assets.
 - `MarkdownToRM(md string, w io.Writer) error` — Convenience helper combining `ParseMarkdown`, `BuildTextBlocks`, and `WriteBlocks`.
 
 ### Supported `.rm` v6 Block Types

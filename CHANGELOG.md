@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01
+
+### Added
+
+- Full `.rm` v6 block serialization in `WriteBlocks` (`writer.go`) for `SceneLineItemBlock` (`0x05`), `SceneGlyphItemBlock` (`0x03`), `SceneTextItemBlock` (`0x06`), `SceneTombstoneItemBlock` (`0x08`), `SceneImageInfoBlock` (`0x0E`), and `SceneImageItemBlock` (`0x0F`).
+- Named layer upsert/replace/remove API in `layer.go`: `AllocateAuthorID`, `UpsertLayer`, `RemoveLayer`, `LineLayerItem`, `ImageLayerItem`, and `ImagePlacement` for safely merging toggleable layers (vector strokes + positioned `0x0E`/`0x0F` PNG cards) into existing `.rm` files while preserving Layer 1, PDF highlights, `SceneInfo.CurrentLayer`, user-owned images, and `UnreadableBlock`s.
+- Reproducible public corpus fetch script (`scripts/fetch-corpus.sh`), throughput benchmarks (`bench_test.go`), native Go fuzz tests (`fuzz_test.go`), `doc.go`, and runnable GoDoc examples (`example_test.go`).
+- Round-trip & non-destructive merge corpus test (`TestWriteBlocks_CorpusRoundTrip`) verified across 34 public fixtures (including firmware 3.28 `Image_v3.28.rm`) and 435 real firmware 3.29 v6 pages.
+
 ## [0.3.0] - 2026-11-29
 
 ### Added
@@ -44,7 +53,8 @@ _Initial release._
 - Build-time version/commit/date stamping (`internal/version`, `Makefile`), GitHub Actions CI (`.github/workflows/ci.yml`), and tag-triggered multi-platform release workflow (`.github/workflows/release.yml` for `darwin`/`linux` `arm64`/`amd64` + `linux/armv7` + `checksums.txt`).
 - Diataxis documentation under `docs/` (`tutorials/`, `how-to/`, `reference/`, `explanation/`) and `NOTICE` / MIT `LICENSE` attribution.
 
-[Unreleased]: https://github.com/ghchinoy/go-rmscene/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ghchinoy/go-rmscene/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ghchinoy/go-rmscene/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ghchinoy/go-rmscene/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ghchinoy/go-rmscene/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ghchinoy/go-rmscene/releases/tag/v0.1.0

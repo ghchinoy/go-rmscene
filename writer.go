@@ -142,6 +142,29 @@ func (tw *TaggedBlockWriter) WriteDouble(index uint64, v float64) error {
 	return tw.writeFloat64(v)
 }
 
+// WriteColor writes an RGBA value packed as a little-endian BGRA uint32.
+func (tw *TaggedBlockWriter) WriteColor(index uint64, c RGBA) error {
+	packed := (uint32(c.A) << 24) | (uint32(c.R) << 16) | (uint32(c.G) << 8) | uint32(c.B)
+	return tw.WriteInt(index, packed)
+}
+
+// WriteBytes writes an opaque length-prefixed subblock of raw bytes.
+func (tw *TaggedBlockWriter) WriteBytes(index uint64, raw []byte) error {
+	return tw.WriteSubblock(index, func(sub *TaggedBlockWriter) error {
+		return sub.writeBytes(raw)
+	})
+}
+
+// WriteLwwBytes writes a Last-Write-Wins opaque bytes subblock.
+func (tw *TaggedBlockWriter) WriteLwwBytes(index uint64, v LwwValue[[]byte]) error {
+	return tw.WriteSubblock(index, func(sub *TaggedBlockWriter) error {
+		if err := sub.WriteID(1, v.Timestamp); err != nil {
+			return err
+		}
+		return sub.WriteBytes(2, v.Value)
+	})
+}
+
 // WriteSubblock buffers fn's output and writes it as a length-prefixed subblock.
 func (tw *TaggedBlockWriter) WriteSubblock(index uint64, fn func(*TaggedBlockWriter) error) error {
 	var buf bytes.Buffer
@@ -383,9 +406,42 @@ func writeBlock(tw *TaggedBlockWriter, blk Block) error {
 			return err
 		}
 		extra = b.ExtraData
+	case *SceneLineItemBlock:
+		minVer, curVer = 2, 2
+		if err := writeSceneLineItemBlock(bw, b); err != nil {
+			return err
+		}
+		extra = b.ExtraData
+	case *SceneGlyphItemBlock:
+		if err := writeSceneGlyphItemBlock(bw, b); err != nil {
+			return err
+		}
+		extra = b.ExtraData
+	case *SceneTextItemBlock:
+		if err := writeSceneItemHeader(bw, b.ParentID, b.Item.ItemID, b.Item.LeftID, b.Item.RightID, b.Item.DeletedLength); err != nil {
+			return err
+		}
+		extra = b.ExtraData
+	case *SceneTombstoneItemBlock:
+		if err := writeSceneItemHeader(bw, b.ParentID, b.Item.ItemID, b.Item.LeftID, b.Item.RightID, b.Item.DeletedLength); err != nil {
+			return err
+		}
+		extra = b.ExtraData
 	case *SceneInfoBlock:
 		minVer, curVer = 0, 1
 		if err := writeSceneInfoBlock(bw, b); err != nil {
+			return err
+		}
+		extra = b.ExtraData
+	case *SceneImageInfoBlock:
+		minVer, curVer = 3, 3
+		if err := writeSceneImageInfoBlock(bw, b); err != nil {
+			return err
+		}
+		extra = b.ExtraData
+	case *SceneImageItemBlock:
+		minVer, curVer = 2, 2
+		if err := writeSceneImageItemBlock(bw, b); err != nil {
 			return err
 		}
 		extra = b.ExtraData
@@ -540,20 +596,24 @@ func writeTreeNodeBlock(w *TaggedBlockWriter, b *TreeNodeBlock) error {
 	return nil
 }
 
+func writeSceneItemHeader(w *TaggedBlockWriter, parentID, itemID, leftID, rightID CrdtID, deletedLen uint32) error {
+	if err := w.WriteID(1, parentID); err != nil {
+		return err
+	}
+	if err := w.WriteID(2, itemID); err != nil {
+		return err
+	}
+	if err := w.WriteID(3, leftID); err != nil {
+		return err
+	}
+	if err := w.WriteID(4, rightID); err != nil {
+		return err
+	}
+	return w.WriteInt(5, deletedLen)
+}
+
 func writeSceneGroupItemBlock(w *TaggedBlockWriter, b *SceneGroupItemBlock) error {
-	if err := w.WriteID(1, b.ParentID); err != nil {
-		return err
-	}
-	if err := w.WriteID(2, b.Item.ItemID); err != nil {
-		return err
-	}
-	if err := w.WriteID(3, b.Item.LeftID); err != nil {
-		return err
-	}
-	if err := w.WriteID(4, b.Item.RightID); err != nil {
-		return err
-	}
-	if err := w.WriteInt(5, b.Item.DeletedLength); err != nil {
+	if err := writeSceneItemHeader(w, b.ParentID, b.Item.ItemID, b.Item.LeftID, b.Item.RightID, b.Item.DeletedLength); err != nil {
 		return err
 	}
 	if b.Item.HasValue {
@@ -571,6 +631,234 @@ func writeSceneGroupItemBlock(w *TaggedBlockWriter, b *SceneGroupItemBlock) erro
 		})
 	}
 	return nil
+}
+
+func writeSceneLineItemBlock(w *TaggedBlockWriter, b *SceneLineItemBlock) error {
+	if err := writeSceneItemHeader(w, b.ParentID, b.Item.ItemID, b.Item.LeftID, b.Item.RightID, b.Item.DeletedLength); err != nil {
+		return err
+	}
+	if !b.Item.HasValue || b.Item.Value == nil {
+		return nil
+	}
+	line := b.Item.Value
+	return w.WriteSubblock(6, func(sub *TaggedBlockWriter) error {
+		if err := sub.writeUint8(ItemTypeLine); err != nil {
+			return err
+		}
+		if err := sub.WriteInt(1, uint32(line.Tool)); err != nil {
+			return err
+		}
+		if err := sub.WriteInt(2, uint32(line.Color)); err != nil {
+			return err
+		}
+		if err := sub.WriteDouble(3, line.ThicknessScale); err != nil {
+			return err
+		}
+		if err := sub.WriteFloat(4, line.StartingLength); err != nil {
+			return err
+		}
+		if err := sub.WriteSubblock(5, func(pts *TaggedBlockWriter) error {
+			for _, pt := range line.Points {
+				if err := pts.writeFloat32(pt.X); err != nil {
+					return err
+				}
+				if err := pts.writeFloat32(pt.Y); err != nil {
+					return err
+				}
+				if err := pts.writeUint16(pt.Speed); err != nil {
+					return err
+				}
+				if err := pts.writeUint16(pt.Width); err != nil {
+					return err
+				}
+				if err := pts.writeUint8(pt.Direction); err != nil {
+					return err
+				}
+				if err := pts.writeUint8(pt.Pressure); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		// Tag 6: unused timestamp
+		if err := sub.WriteID(6, EndMarker); err != nil {
+			return err
+		}
+		if line.MoveID != nil {
+			if err := sub.WriteID(7, *line.MoveID); err != nil {
+				return err
+			}
+		}
+		if line.ColorRGBA != nil {
+			if err := sub.WriteColor(8, *line.ColorRGBA); err != nil {
+				return err
+			}
+		}
+		if len(b.ExtraValueData) > 0 {
+			return sub.writeBytes(b.ExtraValueData)
+		}
+		return nil
+	})
+}
+
+func writeSceneGlyphItemBlock(w *TaggedBlockWriter, b *SceneGlyphItemBlock) error {
+	if err := writeSceneItemHeader(w, b.ParentID, b.Item.ItemID, b.Item.LeftID, b.Item.RightID, b.Item.DeletedLength); err != nil {
+		return err
+	}
+	if !b.Item.HasValue || b.Item.Value == nil {
+		return nil
+	}
+	gr := b.Item.Value
+	return w.WriteSubblock(6, func(sub *TaggedBlockWriter) error {
+		if err := sub.writeUint8(ItemTypeGlyph); err != nil {
+			return err
+		}
+		if gr.Start != nil {
+			if err := sub.WriteInt(2, *gr.Start); err != nil {
+				return err
+			}
+		}
+		if err := sub.WriteInt(3, gr.Length); err != nil {
+			return err
+		}
+		if err := sub.WriteInt(4, uint32(gr.Color)); err != nil {
+			return err
+		}
+		if err := sub.WriteString(5, gr.Text); err != nil {
+			return err
+		}
+		if err := sub.WriteSubblock(6, func(rb *TaggedBlockWriter) error {
+			if err := rb.writeVaruint(uint64(len(gr.Rectangles))); err != nil {
+				return err
+			}
+			for _, rect := range gr.Rectangles {
+				if err := rb.writeFloat64(rect.X); err != nil {
+					return err
+				}
+				if err := rb.writeFloat64(rect.Y); err != nil {
+					return err
+				}
+				if err := rb.writeFloat64(rect.W); err != nil {
+					return err
+				}
+				if err := rb.writeFloat64(rect.H); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		if gr.ColorRGBA != nil {
+			if err := sub.WriteColor(10, *gr.ColorRGBA); err != nil {
+				return err
+			}
+		}
+		if len(b.ExtraValueData) > 0 {
+			return sub.writeBytes(b.ExtraValueData)
+		}
+		return nil
+	})
+}
+
+func writeSceneImageInfoBlock(w *TaggedBlockWriter, b *SceneImageInfoBlock) error {
+	keys := make([]string, 0, len(b.Images))
+	for k := range b.Images {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	return w.WriteSubblock(1, func(sub *TaggedBlockWriter) error {
+		if err := sub.writeVaruint(uint64(len(keys))); err != nil {
+			return err
+		}
+		for _, k := range keys {
+			info := b.Images[k]
+			rawUUID, err := parseUUIDLE(k)
+			if err != nil {
+				return err
+			}
+			if err := sub.WriteSubblock(0, func(entry *TaggedBlockWriter) error {
+				if err := entry.writeBytes(rawUUID); err != nil {
+					return err
+				}
+				if err := entry.WriteLwwString(1, info.Filename); err != nil {
+					return err
+				}
+				return entry.WriteLwwBytes(2, info.Flags)
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func writeSceneImageItemBlock(w *TaggedBlockWriter, b *SceneImageItemBlock) error {
+	if err := writeSceneItemHeader(w, b.ParentID, b.Item.ItemID, b.Item.LeftID, b.Item.RightID, b.Item.DeletedLength); err != nil {
+		return err
+	}
+	if !b.Item.HasValue || b.Item.Value == nil {
+		return nil
+	}
+	img := b.Item.Value
+	return w.WriteSubblock(6, func(sub *TaggedBlockWriter) error {
+		if err := sub.writeUint8(ItemTypeImage); err != nil {
+			return err
+		}
+		if err := sub.WriteLwwBytes(1, img.UUID); err != nil {
+			return err
+		}
+		if err := sub.WriteID(2, img.Timestamp); err != nil {
+			return err
+		}
+		if err := sub.WriteSubblock(3, func(vb *TaggedBlockWriter) error {
+			if err := vb.writeVaruint(uint64(len(img.Vertices) * 4)); err != nil {
+				return err
+			}
+			for _, v := range img.Vertices {
+				if err := vb.writeFloat32(v.X); err != nil {
+					return err
+				}
+				if err := vb.writeFloat32(v.Y); err != nil {
+					return err
+				}
+				if err := vb.writeFloat32(v.U); err != nil {
+					return err
+				}
+				if err := vb.writeFloat32(v.V); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		if err := sub.WriteSubblock(4, func(ib *TaggedBlockWriter) error {
+			if err := ib.writeVaruint(uint64(len(img.UnknownInts))); err != nil {
+				return err
+			}
+			for _, u := range img.UnknownInts {
+				if err := ib.writeUint32(u); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		if img.MoveID != nil {
+			if err := sub.WriteID(5, *img.MoveID); err != nil {
+				return err
+			}
+		}
+		if len(b.ExtraValueData) > 0 {
+			return sub.writeBytes(b.ExtraValueData)
+		}
+		return nil
+	})
 }
 
 func writeSceneInfoBlock(w *TaggedBlockWriter, b *SceneInfoBlock) error {
