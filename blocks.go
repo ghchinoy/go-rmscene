@@ -391,6 +391,9 @@ func readAuthorIDsBlock(r *TaggedBlockReader) (*AuthorIDsBlock, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := r.Data.checkAvailable(n, minSubblockSize); err != nil {
+		return nil, err
+	}
 	out := make(map[uint16]string, n)
 	for i := uint64(0); i < n; i++ {
 		_, err := r.ReadSubblock(0, func(*SubBlockInfo) error {
@@ -621,6 +624,9 @@ func readImage(r *TaggedBlockReader) (*Image, error) {
 		if numFloats == 0 || numFloats%4 != 0 {
 			return fmt.Errorf("rmscene: image vertex data is not a whole number of (x, y, u, v) tuples: %d floats", numFloats)
 		}
+		if err := r.Data.checkAvailable(numFloats, 4); err != nil {
+			return err
+		}
 		count := int(numFloats / 4)
 		vertices = make([]ImageVertex, count)
 		for i := 0; i < count; i++ {
@@ -652,6 +658,9 @@ func readImage(r *TaggedBlockReader) (*Image, error) {
 	_, err = r.ReadSubblock(4, func(*SubBlockInfo) error {
 		numInts, err := r.Data.ReadVaruint()
 		if err != nil {
+			return err
+		}
+		if err := r.Data.checkAvailable(numInts, 4); err != nil {
 			return err
 		}
 		unknownInts = make([]uint32, numInts)
@@ -764,6 +773,9 @@ func readGlyphRange(r *TaggedBlockReader) (*GlyphRange, error) {
 	_, err = r.ReadSubblock(6, func(*SubBlockInfo) error {
 		n, err := r.Data.ReadVaruint()
 		if err != nil {
+			return err
+		}
+		if err := r.Data.checkAvailable(n, 4*8); err != nil {
 			return err
 		}
 		rects = make([]Rectangle, n)
@@ -918,6 +930,9 @@ func readLine(r *TaggedBlockReader, version uint8) (*Line, error) {
 			return fmt.Errorf("rmscene: point data size %d not divisible by %d", sb.Size, ptSize)
 		}
 		count := int(sb.Size / ptSize)
+		if err := r.Data.checkAvailable(uint64(count), uint64(ptSize)); err != nil {
+			return err
+		}
 		points = make([]Point, count)
 		for i := 0; i < count; i++ {
 			pt, err := readPoint(r.Data, version)
@@ -1053,6 +1068,9 @@ func readRootTextBlock(r *TaggedBlockReader) (*RootTextBlock, error) {
 			_, err := r.ReadSubblock(1, func(*SubBlockInfo) error {
 				n, err := r.Data.ReadVaruint()
 				if err != nil {
+					return err
+				}
+				if err := r.Data.checkAvailable(n, minSubblockSize); err != nil {
 					return err
 				}
 				textItems = make([]CrdtSequenceItem[TextItemValue], 0, n)

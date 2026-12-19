@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Corrupt length and count fields no longer make the reader allocate more memory than the input holds. `DataStream.ReadBytes` and the count-prefixed readers in `blocks.go` and `v5.go` now check declared sizes against the bytes left in the stream before allocating; previously a single corrupt byte could request several GiB and abort the process with `fatal error: out of memory`. `ReadBytes` also returns an error for a negative length instead of panicking.
+
 ## [0.4.0] - 2026-12-01
 
 ### Added

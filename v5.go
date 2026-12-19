@@ -66,6 +66,9 @@ func readV5Tree(d *DataStream) (*SceneTree, error) {
 				return nil, err
 			}
 
+			if err := d.checkAvailable(uint64(numPoints), 6*4); err != nil {
+				return nil, err
+			}
 			pts := make([]Point, numPoints)
 			for pi := uint32(0); pi < numPoints; pi++ {
 				x, err := d.ReadFloat32()

@@ -50,6 +50,9 @@ type SubBlockInfo struct {
 	ExtraData []byte
 }
 
+// minSubblockSize is the smallest encoding of a subblock: a one-byte tag and a uint32 length.
+const minSubblockSize = 1 + 4
+
 // DataStream reads low-level binary primitives from an io.ReadSeeker.
 type DataStream struct {
 	r io.ReadSeeker
@@ -71,13 +74,59 @@ func (d *DataStream) SeekTo(pos int64) error {
 	return err
 }
 
+// remaining returns the number of unread bytes left in the stream.
+func (d *DataStream) remaining() (int64, error) {
+	pos, err := d.r.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return 0, err
+	}
+	end, err := d.r.Seek(0, io.SeekEnd)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := d.r.Seek(pos, io.SeekStart); err != nil {
+		return 0, err
+	}
+	return max(end-pos, 0), nil
+}
+
+// checkAvailable fails unless count elements of at least size bytes each fit in the unread input.
+func (d *DataStream) checkAvailable(count, size uint64) error {
+	rem, err := d.remaining()
+	if err != nil {
+		return err
+	}
+	if count > uint64(rem)/size {
+		return fmt.Errorf("rmscene: %d elements of %d bytes exceed the %d bytes left in the stream: %w",
+			count, size, rem, io.ErrUnexpectedEOF)
+	}
+	return nil
+}
+
 // ReadBytes reads exactly n bytes or returns io.EOF / io.ErrUnexpectedEOF.
 func (d *DataStream) ReadBytes(n int) ([]byte, error) {
 	if n == 0 {
 		return nil, nil
 	}
+	if n < 0 {
+		return nil, fmt.Errorf("rmscene: negative read length %d", n)
+	}
+	rem, err := d.remaining()
+	if err != nil {
+		return nil, err
+	}
+	if int64(n) > rem {
+		// Fail as io.ReadFull would on a short stream, without allocating n bytes first.
+		if _, err := d.r.Seek(0, io.SeekEnd); err != nil {
+			return nil, err
+		}
+		if rem == 0 {
+			return nil, io.EOF
+		}
+		return nil, io.ErrUnexpectedEOF
+	}
 	buf := make([]byte, n)
-	_, err := io.ReadFull(d.r, buf)
+	_, err = io.ReadFull(d.r, buf)
 	if err != nil {
 		return nil, err
 	}
